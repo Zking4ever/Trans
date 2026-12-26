@@ -8,7 +8,7 @@ sessions as the website, so people on phones and on the website can be in the sa
 The app needs the backend version that has app sign-in (`backend/src/auth/appSignIn.ts`), so deploy
 the backend first. Google Cloud needs no new settings.
 
-Copy the settings file and put your **website's** address in it, not the backend's:
+Then copy the settings file and put your **website's** address in it, not the backend's:
 
 ```powershell
 Copy-Item .env.example .env
@@ -16,20 +16,42 @@ Copy-Item .env.example .env
 
 Google sign-in goes through the website, which forwards `/api` to the backend.
 
-## Run it on an Android phone
+**Expo Go does not work**, because it lacks the phone's speech recognition. Use one of these instead.
 
-Turn on USB debugging on the phone, connect it, then:
+## Export an APK
 
 ```powershell
 npm install
-npm run android
+npm run apk
 ```
 
-The first build takes a while. After that, `npm start` is enough unless you change `app.json` or add
-a package with native code. **Expo Go does not work**, because it lacks the phone's speech
-recognition.
+This makes `Redeemed.apk` in this folder. Send it to an Android phone and open it there to install it.
+It also works on an emulator: drag the file onto the emulator's window. The phone asks to allow apps
+from this source the first time.
+
+The first build downloads a lot. Later ones are much quicker. The server address is built into the
+file, so export it again after changing `.env`.
+
+## Run it on a connected phone or emulator
+
+| Command | What it does |
+|---|---|
+| `npm run android` | Builds the finished app and opens it |
+| `npm run android:dev` | Builds a version that updates as you edit the code. Next time, `npm start` is enough |
 
 An iPhone build needs a Mac (`npm run ios`) or Expo's build service (`npx eas-cli build`).
+
+## Change the app
+
+| What | Where |
+|---|---|
+| Name, version and ID | `app.json` |
+| Icon and start screen | `assets/icon.png`, `assets/android-icon-foreground.png`, `assets/splash-icon.png` |
+| Colours and fonts | `src/lib/theme.ts` |
+| Texts | `src/lib/messages/` |
+| Server address | `.env` |
+
+Raise `android.versionCode` in `app.json` each time you publish an update.
 
 ## Test against the servers on your computer
 
@@ -40,7 +62,8 @@ This needs `PUBLIC_URL=http://localhost:3000` in `backend/.env`, and `backendUrl
 adb reverse tcp:3000 tcp:3000
 ```
 
-Leave `EXPO_PUBLIC_SERVER_URL` empty. The app then uses `http://localhost:3000`.
+Remove `EXPO_PUBLIC_SERVER_URL` from `.env` and use `npm run android:dev`. The app then uses
+`http://localhost:3000`. The finished app only accepts `https` addresses.
 
 ## How it is put together
 
@@ -58,3 +81,5 @@ Leave `EXPO_PUBLIC_SERVER_URL` empty. The app then uses `http://localhost:3000`.
   own camera app opens the website instead.
 - **Before publishing:** `com.redeemed.app` in `app.json` is the app's permanent ID in the stores.
   Change it before the first release if you own a domain, for example `com.yourdomain.redeemed`.
+- **Signing:** `npm run apk` signs the file with Android's shared test key. That is fine for sharing it
+  yourself, but Google Play needs your own key. `npx eas-cli build -p android` creates and keeps one.
