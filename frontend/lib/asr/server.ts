@@ -1,4 +1,5 @@
 import { api, type ApiError } from "../api";
+import { currentText } from "../i18n";
 import type { AsrAdapter } from "./types";
 
 const CHECK_MS = 100;
@@ -7,6 +8,8 @@ const PAUSE_MS = 700;
 const MAX_CLIP_MS = 12_000;
 /** Silence is thrown away this often, so clips do not start with a long gap. */
 const MAX_SILENCE_MS = 4_000;
+/** One lost clip should not end a talk; several in a row mean something is wrong. */
+const MAX_FAILURES = 3;
 
 /**
  * Records short clips, cut where the speaker pauses, and sends each one to the
@@ -17,6 +20,7 @@ export const serverSpeech = (engineId: string): AsrAdapter => ({
 
   start({ language, onInterim, onFinal, onError }) {
     let active = true;
+    let failures = 0;
     let release = () => {};
     let uploads: Promise<void> = Promise.resolve();
 
@@ -36,10 +40,13 @@ export const serverSpeech = (engineId: string): AsrAdapter => ({
             params: { engine: engineId, language: language.code },
             headers: { "Content-Type": clip.type },
           });
+          failures = 0;
           onInterim("");
           if (data.text.trim()) onFinal(data.text);
         } catch (error) {
-          fail((error as ApiError).message);
+          onInterim("");
+          const { code, message } = error as ApiError;
+          if (++failures >= MAX_FAILURES || code.startsWith("addis_")) fail(message);
         }
       });
     };
@@ -51,10 +58,11 @@ export const serverSpeech = (engineId: string): AsrAdapter => ({
           audio: { echoCancellation: true, noiseSuppression: true },
         });
       } catch {
-        return fail("Microphone access is blocked or no microphone was found.");
+        return fail(currentText("speech.blocked"));
       }
 
       const audio = new AudioContext();
+      void audio.resume(); // Safari starts it paused, which would look like silence.
       const analyser = audio.createAnalyser();
       audio.createMediaStreamSource(stream).connect(analyser);
       const samples = new Float32Array(analyser.fftSize);

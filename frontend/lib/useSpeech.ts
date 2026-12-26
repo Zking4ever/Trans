@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
+import { currentText } from "./i18n";
 import type { Segment } from "./useLiveSession";
 
 const languageOf = (voice: SpeechSynthesisVoice) => voice.lang.split(/[-_]/)[0].toLowerCase();
@@ -36,7 +37,7 @@ function speakOnDevice(text: string, language: string, signal: AbortSignal): Pro
       reject(reason);
       speechSynthesis.cancel();
     };
-    const silent = () => fail(new Error("This device's voice did not start."));
+    const silent = () => fail(new Error(currentText("voice.failed")));
     let timer = window.setTimeout(silent, START_MS);
     const abort = () => fail(signal.reason);
     signal.addEventListener("abort", abort);
@@ -59,7 +60,7 @@ function speakOnDevice(text: string, language: string, signal: AbortSignal): Pro
     };
     utterance.onerror = () => {
       cleanUp();
-      reject(new Error("This device could not read the caption aloud."));
+      reject(new Error(currentText("voice.failed")));
     };
     speechSynthesis.speak(utterance);
   });
@@ -93,7 +94,7 @@ async function play(clip: Blob, signal: AbortSignal) {
   try {
     await new Promise<void>((resolve, reject) => {
       audio.onended = () => resolve();
-      audio.onerror = () => reject(new Error("This browser could not play the voice."));
+      audio.onerror = () => reject(new Error(currentText("voice.failed")));
       signal.addEventListener("abort", () => {
         audio.pause();
         reject(signal.reason);

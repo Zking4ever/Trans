@@ -1,4 +1,5 @@
-import { markUnsupported } from "./support";
+import { currentText, type TextKey } from "../i18n";
+import { markUnsupported, UNCERTAIN_LANGUAGES } from "./support";
 import type { AsrAdapter } from "./types";
 
 /** TypeScript has no types for SpeechRecognition, so these cover what is used here. */
@@ -14,6 +15,7 @@ interface SpeechRecognitionLike {
   interimResults: boolean;
   onresult: ((event: SpeechResultEvent) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
+  onspeechstart: (() => void) | null;
   onend: (() => void) | null;
   start(): void;
   stop(): void;
@@ -29,14 +31,16 @@ function getConstructor(): SpeechRecognitionConstructor | undefined {
   return scope.SpeechRecognition ?? scope.webkitSpeechRecognition;
 }
 
-const FATAL_ERRORS: Record<string, string> = {
-  "not-allowed": "Microphone access is blocked. Allow it in your browser's site settings.",
-  "service-not-allowed": "This browser does not allow speech recognition here.",
-  "audio-capture": "No microphone was found.",
-  "language-not-supported": "This browser cannot recognise the selected language.",
+const FATAL_ERRORS: Record<string, TextKey> = {
+  "not-allowed": "speech.blocked",
+  "service-not-allowed": "speech.notAllowed",
+  "audio-capture": "speech.noMicrophone",
+  "language-not-supported": "speech.unsupported",
 };
 
 const MAX_FAILED_STARTS = 5;
+/** Times someone may speak without a single word coming back. */
+const MAX_SILENT_RUNS = 2;
 
 export const webSpeech: AsrAdapter = {
   isSupported: () => getConstructor() !== undefined,
@@ -52,6 +56,9 @@ export const webSpeech: AsrAdapter = {
     let finalCount = 0;
     let failedStarts = 0;
     let lastError = "";
+    let heardSpeech = false;
+    let recognisedAnything = false;
+    let silentRuns = 0;
     let restartTimer = 0;
     let markStopped = () => {};
     const stopped = new Promise<void>((resolve) => {
@@ -63,7 +70,18 @@ export const webSpeech: AsrAdapter = {
       markStopped();
     };
 
+    const unsupported = () => {
+      active = false;
+      markUnsupported("webspeech", language.code);
+      onError(currentText("speech.unsupported"), { unsupported: true });
+    };
+
+    recognition.onspeechstart = () => {
+      heardSpeech = true;
+    };
+
     recognition.onresult = (event) => {
+      recognisedAnything = true;
       failedStarts = 0;
       interim = "";
       for (let i = finalCount; i < event.results.length; i++) {
@@ -86,11 +104,10 @@ export const webSpeech: AsrAdapter = {
     recognition.onerror = ({ error }) => {
       lastError = error;
       const message = FATAL_ERRORS[error];
-      if (error === "language-not-supported") markUnsupported("webspeech", language.code);
-      if (message && active) {
-        active = false;
-        onError(message);
-      }
+      if (!message || !active) return;
+      if (error === "language-not-supported") return unsupported();
+      active = false;
+      onError(currentText(message));
     };
 
     recognition.onend = () => {
@@ -101,14 +118,19 @@ export const webSpeech: AsrAdapter = {
       finalCount = 0;
       if (!active) return finish();
 
+      if (heardSpeech && !recognisedAnything) silentRuns++;
+      heardSpeech = false;
+      if (silentRuns >= MAX_SILENT_RUNS && UNCERTAIN_LANGUAGES.has(language.code)) {
+        finish();
+        return unsupported();
+      }
+
       // Browsers stop after a silence or about a minute, so start again.
       if (lastError && lastError !== "no-speech") failedStarts++;
       if (failedStarts >= MAX_FAILED_STARTS) {
         finish();
         onError(
-          lastError === "network"
-            ? "The browser's speech service can't be reached. Check your connection."
-            : "Speech recognition keeps stopping. Try again, or use Chrome."
+          currentText(lastError === "network" ? "speech.unreachable" : "speech.keepsStopping")
         );
         return;
       }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { DocumentLanguage } from "@/components/DocumentLanguage";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         />
       </head>
       <body className="min-h-screen bg-surface text-on-surface font-body antialiased flex flex-col">
+        <DocumentLanguage />
         {children}
       </body>
     </html>

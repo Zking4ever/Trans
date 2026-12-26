@@ -2,11 +2,13 @@
 
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
+import { useText } from "@/lib/i18n";
 import type { User } from "@/lib/useUser";
 import { initialsOf } from "@/lib/voxbridge";
 
 export function UserMenu({ user }: { user: User }) {
   const router = useRouter();
+  const { t } = useText();
 
   const signOut = async () => {
     await api.post("/auth/logout").catch(() => {});
@@ -16,7 +18,7 @@ export function UserMenu({ user }: { user: User }) {
   return (
     <details className="relative">
       <summary
-        aria-label={`Account: ${user.name}`}
+        aria-label={t("menu.account", { name: user.name })}
         className="inline-flex h-9 w-9 list-none items-center justify-center rounded-full bg-primary-container text-on-primary-container cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
       >
         <span className="font-body text-label-sm">{initialsOf(user.name)}</span>
@@ -29,7 +31,7 @@ export function UserMenu({ user }: { user: User }) {
           onClick={signOut}
           className="mt-3 w-full rounded-full border border-outline-variant px-4 py-2 font-body text-label-lg text-primary transition-colors duration-state-change hover:bg-primary-tint cursor-pointer"
         >
-          Sign out
+          {t("menu.signOut")}
         </button>
       </div>
     </details>

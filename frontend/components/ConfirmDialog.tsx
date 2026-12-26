@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { useText } from "@/lib/i18n";
 
 interface ConfirmDialogProps {
   title: string;
@@ -14,6 +15,7 @@ interface ConfirmDialogProps {
 /** Render it to open it. Escape and Cancel both close it. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
   const { title, message, confirmLabel, busy = false, onConfirm, onCancel } = props;
+  const { t } = useText();
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -39,14 +41,14 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
       <p id="confirm-message" className="mt-2 font-body text-body-md text-on-surface-variant">
         {message}
       </p>
-      <div className="mt-6 flex justify-end gap-3">
+      <div className="mt-6 flex flex-wrap justify-end gap-3">
         <button
           type="button"
           autoFocus
           onClick={onCancel}
           className="rounded-full border border-outline-variant px-5 py-2.5 font-body text-label-lg transition-colors duration-state-change hover:bg-surface-container-low cursor-pointer"
         >
-          Cancel
+          {t("common.cancel")}
         </button>
         <button
           type="button"

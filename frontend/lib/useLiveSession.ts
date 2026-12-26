@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
 import { API_BASE_URL } from "./api";
+import { errorText } from "./i18n";
 
 export interface SessionState {
   code: string;
@@ -125,9 +126,12 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
 
   const request = useCallback(async <T>(event: string, payload: unknown = {}): Promise<Reply<T>> => {
     try {
-      return await socketRef.current!.timeout(8000).emitWithAck(event, payload);
+      const reply: Reply<T> = await socketRef
+        .current!.timeout(8000)
+        .emitWithAck(event, payload);
+      return reply.ok ? reply : { ...reply, message: errorText(reply.code, reply.message) };
     } catch {
-      return { ok: false, code: "offline", message: "The connection was lost. Trying again…" };
+      return { ok: false, code: "offline", message: errorText("offline") };
     }
   }, []);
 

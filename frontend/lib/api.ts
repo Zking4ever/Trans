@@ -1,5 +1,6 @@
 import axios, { type AxiosError } from "axios";
 import { useEffect, useState } from "react";
+import { errorText } from "./i18n";
 
 export interface Language {
   code: string;
@@ -30,6 +31,7 @@ export interface AppConfig {
 export class ApiError extends Error {
   constructor(
     readonly status: number,
+    readonly code: string,
     message: string
   ) {
     super(message);
@@ -50,11 +52,8 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   let body: unknown = error.response?.data;
   // Requests for audio get their error message as a Blob too.
   if (body instanceof Blob) body = await body.text().then(JSON.parse).catch(() => null);
-  const message = (body as { message?: string } | null | undefined)?.message;
-  throw new ApiError(
-    error.response?.status ?? 0,
-    message ?? "Can't reach the Redeemed server. Check that it is running and try again."
-  );
+  const { code = "unreachable", message } = (body ?? {}) as { code?: string; message?: string };
+  throw new ApiError(error.response?.status ?? 0, code, errorText(code, message));
 });
 
 let configRequest: Promise<AppConfig> | null = null;

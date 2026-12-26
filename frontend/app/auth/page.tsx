@@ -2,15 +2,17 @@
 
 import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { LanguageMenu } from "@/components/LanguageMenu";
 import { LogoMark } from "@/components/Logo";
 import { StatusScreen } from "@/components/StatusScreen";
 import { api, API_BASE_URL } from "@/lib/api";
+import { type TextKey, useText } from "@/lib/i18n";
 
-const ERRORS: Record<string, string> = {
-  cancelled: "Sign-in was cancelled. Try again when you are ready.",
-  expired: "That sign-in took too long. Please try again.",
-  failed: "Google sign-in did not work. Please try again.",
-  not_configured: "Google sign-in is not set up on this server yet.",
+const ERRORS: Record<string, TextKey> = {
+  cancelled: "auth.errorCancelled",
+  expired: "auth.errorExpired",
+  failed: "auth.errorFailed",
+  not_configured: "auth.errorNotConfigured",
 };
 
 /** Only paths on this site; anything else goes to the home page. */
@@ -20,6 +22,7 @@ function readNext(value: string | null): string {
 
 function SignIn() {
   const router = useRouter();
+  const { t } = useText();
   const searchParams = useSearchParams();
   const next = readNext(searchParams.get("next"));
   const error = searchParams.get("error");
@@ -40,9 +43,12 @@ function SignIn() {
   };
 
   return (
-    <main className="min-h-screen flex flex-col items-center justify-center bg-surface px-6 py-12">
+    <main className="relative min-h-screen flex flex-col items-center justify-center bg-surface px-4 py-16 sm:px-6">
+      <div className="absolute right-4 top-3">
+        <LanguageMenu />
+      </div>
       {/* Centered Authentication Card */}
-      <article className="w-full max-w-md  p-10  flex flex-col items-center text-center gap-6">
+      <article className="w-full max-w-md p-2 sm:p-10 flex flex-col items-center text-center gap-6">
         {/* Centered Logo */}
         <div className="flex flex-col items-center gap-3">
           <LogoMark className="h-14 w-auto w-auto" />
@@ -50,12 +56,10 @@ function SignIn() {
 
         <div className="flex flex-col gap-2">
           <h1 className="font-headline text-headline-lg text-on-surface">
-            {joining ? "Sign in to join the session" : "Sign in to get started"}
+            {t(joining ? "auth.titleJoin" : "auth.title")}
           </h1>
           <p className="font-body text-body-md text-on-surface-variant text-pretty">
-            {joining
-              ? "Use your Google account and you will go straight to the session."
-              : "Use your Google account to create new transcription sessions or join an existing room."}
+            {t(joining ? "auth.textJoin" : "auth.text")}
           </p>
         </div>
 
@@ -64,7 +68,7 @@ function SignIn() {
             role="alert"
             className="w-full rounded-md bg-error-container px-4 py-3 font-body text-body-md text-on-error-container"
           >
-            {ERRORS[error] ?? ERRORS.failed}
+            {t(ERRORS[error] ?? ERRORS.failed)}
           </p>
         )}
 
@@ -93,23 +97,23 @@ function SignIn() {
               d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
             />
           </svg>
-          <span className="font-body text-label-lg">Continue with Google</span>
+          <span className="font-body text-label-lg">{t("auth.google")}</span>
         </button>
 
-        <div className="w-full border-t border-outline-variant mt-45 pt-2 flex items-center justify-between text-on-surface-variant">
+        <div className="w-full border-t border-outline-variant mt-24 sm:mt-45 pt-2 flex items-center justify-between text-on-surface-variant">
           <span className="font-body text-label-sm">Google OAuth 2.0</span>
           <div className="flex items-center gap-4">
             <a
               href="#privacy"
               className="font-body text-label-sm hover:text-on-surface transition-colors duration-state-change"
             >
-              Privacy
+              {t("auth.privacy")}
             </a>
             <a
               href="#terms"
               className="font-body text-label-sm hover:text-on-surface transition-colors duration-state-change"
             >
-              Terms
+              {t("auth.terms")}
             </a>
           </div>
         </div>
@@ -120,7 +124,7 @@ function SignIn() {
 
 export default function AuthenticationPage() {
   return (
-    <Suspense fallback={<StatusScreen message="Loading…" />}>
+    <Suspense fallback={<StatusScreen message="" />}>
       <SignIn />
     </Suspense>
   );

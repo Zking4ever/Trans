@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { Waveform } from "@/components/Waveform";
 import { api, type AsrEngine, type Language } from "@/lib/api";
 import { getAdapter, type Recognizer } from "@/lib/asr";
+import { markUnsupported, UNCERTAIN_LANGUAGES, useUnsupported } from "@/lib/asr/support";
+import { languageName, useText } from "@/lib/i18n";
 import { markMicTested, useMicTested } from "@/lib/voxbridge";
 
 const MAX_TEST_MS = 15_000;
@@ -12,7 +14,20 @@ const MAX_TEST_MS = 15_000;
  * Runs the real recogniser and shows the cleaned text listeners would get.
  * Give it a `key` of engine and language so changing either starts afresh.
  */
-export function MicTest({ engine, language }: { engine: AsrEngine; language: Language }) {
+export function MicTest({
+  engine,
+  language,
+  canSwitch,
+}: {
+  engine: AsrEngine;
+  language: Language;
+  /** Another engine takes over by itself if this one cannot do the language. */
+  canSwitch: boolean;
+}) {
+  const { t, language: siteLanguage } = useText();
+  const spoken = languageName(siteLanguage, language);
+  const switched =
+    useUnsupported().includes(`webspeech:${language.code}`) && engine.id !== "webspeech";
   const tested = useMicTested(engine.id, language.code);
   const [phase, setPhase] = useState<"idle" | "listening" | "checking">("idle");
   const [text, setText] = useState("");
@@ -45,12 +60,11 @@ export function MicTest({ engine, language }: { engine: AsrEngine; language: Lan
 
     setText(cleaned);
     if (cleaned) markMicTested(engine.id, language.code);
-    else {
-      // Some browsers stay silent instead of saying they lack a language such as am-ET.
-      setError(
-        `Nothing was recognised. Check your microphone, or choose another ASR method for ${language.shortLabel}.`
-      );
-    }
+    else if (canSwitch && UNCERTAIN_LANGUAGES.has(language.code)) {
+      // Some browsers stay silent instead of saying they lack a language such as om-ET.
+      // This changes the engine, which starts a fresh test.
+      markUnsupported(engine.id, language.code);
+    } else setError(t("mic.nothing", { language: spoken }));
     setPhase("idle");
   };
 
@@ -78,14 +92,16 @@ export function MicTest({ engine, language }: { engine: AsrEngine; language: Lan
 
   const listening = phase === "listening";
   const prompt = listening
-    ? "Listening… say a sentence, then press Done."
+    ? t("mic.speakNow", { done: t("mic.done") })
     : tested
-      ? "Your microphone is ready."
-      : `Press Test and say a sentence in ${language.shortLabel}.`;
+      ? t("mic.ready")
+      : switched
+        ? t("mic.switched", { language: spoken, engine: engine.shortName, test: t("mic.test") })
+        : t("mic.prompt", { language: spoken, test: t("mic.test") });
 
   return (
     <div className="flex flex-col gap-5">
-      <div className="rounded-lg border border-outline-variant bg-surface-container-low p-5 flex flex-col items-center gap-4">
+      <div className="rounded-lg border border-outline-variant bg-surface-container-low p-4 sm:p-5 flex flex-col items-center gap-4">
         <Waveform variant="compact" active={listening} />
         <p
           id="asr-test-transcript"
@@ -104,7 +120,7 @@ export function MicTest({ engine, language }: { engine: AsrEngine; language: Lan
         </p>
       )}
 
-      <div className="flex items-center justify-between gap-4 pt-1">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
         <div
           id="asr-test-status"
           className={`flex items-center gap-2 ${tested ? "text-success" : "text-on-surface-variant"}`}
@@ -113,7 +129,7 @@ export function MicTest({ engine, language }: { engine: AsrEngine; language: Lan
             {tested ? "verified" : "mic"}
           </span>
           <span className="font-body text-label-sm">
-            {engine.shortName} · {tested ? "Tested" : "Not tested yet"}
+            {engine.shortName} · {t(tested ? "mic.tested" : "mic.notTested")}
           </span>
         </div>
         <button
@@ -131,7 +147,15 @@ export function MicTest({ engine, language }: { engine: AsrEngine; language: Lan
             {listening ? "check" : "play_arrow"}
           </span>
           <span className="font-body text-label-lg">
-            {listening ? "Done" : phase === "checking" ? "Checking…" : tested ? "Test again" : "Test"}
+            {t(
+              listening
+                ? "mic.done"
+                : phase === "checking"
+                  ? "mic.checking"
+                  : tested
+                    ? "mic.testAgain"
+                    : "mic.test"
+            )}
           </span>
         </button>
       </div>

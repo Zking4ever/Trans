@@ -1,22 +1,23 @@
 "use client";
 
 import { type CSSProperties, useState } from "react";
+import { useText } from "@/lib/i18n";
 
 /** Words between asterisks are highlighted in every language. */
 const SCENES = [
   {
-    label: "Trainer speaks English",
+    label: "landing.sceneSpeaks",
     en: "Today we learn about the *covenant.* God keeps his promise.",
     am: "ዛሬ ስለ *ቃል* *ኪዳን* እንማራለን። እግዚአብሔር የገባውን ቃል ይጠብቃል።",
     om: "Har’a waa’ee *kakuu* baranna. Waaqayyo waadaa isaa ni eega.",
   },
   {
-    label: "Trainer answers in English",
+    label: "landing.sceneAnswers",
     en: "Yes. It is for every people and every language.",
     am: "አዎ። ለሁሉም ሕዝብ እና ለሁሉም ቋንቋ ነው።",
     om: "Eeyyee. Saba hundaaf, afaan hundaaf.",
   },
-];
+] as const;
 
 /** Colour of each ring at rest, and as the wave passes, from the inside out. */
 const RINGS = [
@@ -98,16 +99,17 @@ function Words({ text, delay, highlight }: { text: string; delay: number; highli
 }
 
 export function HeroDemo({ playing }: { playing: boolean }) {
+  const { t } = useText();
   const [sceneIndex, setSceneIndex] = useState(0);
   const scene = SCENES[sceneIndex];
   const card =
-    "absolute w-[293px] max-w-[84%] rounded-[20px] bg-surface-container-lowest px-4 py-3.5 text-on-surface shadow-[0_16px_40px_rgba(10,10,10,0.08)]";
+    "relative w-[293px] max-w-[88%] rounded-[20px] bg-surface-container-lowest px-4 py-3.5 text-on-surface shadow-[0_16px_40px_rgba(10,10,10,0.08)]";
 
   return (
     <div
       role="img"
-      aria-label="A trainer speaks English while the same words appear in Amharic and Afaan Oromo."
-      className="hero-demo relative h-[560px] lg:h-full"
+      aria-label={t("landing.demoLabel")}
+      className="hero-demo relative h-[600px] sm:h-[560px] lg:h-full"
       data-paused={!playing || undefined}
     >
       <Rings onWave={() => setSceneIndex((index) => (index + 1) % SCENES.length)} />
@@ -116,11 +118,11 @@ export function HeroDemo({ playing }: { playing: boolean }) {
 
       <div
         key={sceneIndex}
-        className="absolute inset-x-0 top-[29%] h-[370px] font-caption text-[17px] font-semibold leading-[23px]"
+        className="absolute inset-x-0 top-[150px] flex flex-col gap-3 font-caption text-[15px] font-semibold leading-[21px] sm:top-[29%] sm:gap-6 sm:text-[17px] sm:leading-[23px]"
       >
-        <div className={`${card} right-0 top-0 bg-on-surface! text-surface-container-lowest!`}>
+        <div className={`${card} self-end bg-on-surface! text-surface-container-lowest!`}>
           <div className="mb-2 flex items-center justify-between gap-3 text-[12px] font-normal leading-4">
-            {scene.label}
+            {t(scene.label)}
             <span className="flex h-5 items-center gap-[2.5px]">
               {BARS.map((height, index) => (
                 <span
@@ -134,14 +136,14 @@ export function HeroDemo({ playing }: { playing: boolean }) {
           <Words text={scene.en} delay={0} highlight="text-[#A9ADFF]" />
         </div>
 
-        <div lang="am" className={`${card} left-0 top-[134px] sm:left-[30%]`}>
+        <div lang="am" className={`${card} self-start sm:ml-[30%]`}>
           <div className="mb-1.5 text-[12px] font-normal leading-4 text-on-surface-variant">
             አማርኛ
           </div>
           <Words text={scene.am} delay={0.35} highlight="text-primary" />
         </div>
 
-        <div lang="om" className={`${card} right-0 top-[268px] w-[308px]! lg:-right-3`}>
+        <div lang="om" className={`${card} self-end w-[308px]! lg:-right-3`}>
           <div className="mb-1.5 text-[12px] font-normal leading-4 text-on-surface-variant">
             Afaan Oromoo
           </div>

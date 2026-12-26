@@ -3,6 +3,8 @@ import Link from "next/link";
 interface LogoProps {
   href?: string;
   size?: "sm" | "lg";
+  /** Shows only the mark on very small screens. */
+  compact?: boolean;
 }
 
 /** The Redeemed "R". app/icon.svg is the same drawing. */
@@ -19,7 +21,7 @@ export function LogoMark({ className }: { className: string }) {
   );
 }
 
-export function Logo({ href = "/", size = "sm" }: LogoProps) {
+export function Logo({ href = "/", size = "sm", compact = false }: LogoProps) {
   return (
     <Link
       href={href}
@@ -27,7 +29,7 @@ export function Logo({ href = "/", size = "sm" }: LogoProps) {
     >
       <LogoMark className={size === "lg" ? "h-14 w-auto" : "h-8 w-auto"} />
       <span
-        className={`font-brand font-semibold text-on-surface ${
+        className={`font-brand font-semibold text-on-surface ${compact ? "max-[439px]:sr-only" : ""} ${
           size === "lg" ? "text-[30px] leading-9" : "text-[20px] leading-6"
         }`}
       >

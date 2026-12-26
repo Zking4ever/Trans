@@ -2,18 +2,21 @@
 
 import { Suspense, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { LanguageMenu } from "@/components/LanguageMenu";
 import { MicTest } from "@/components/MicTest";
 import { Notice } from "@/components/Notice";
 import { StatusScreen } from "@/components/StatusScreen";
 import { UserMenu } from "@/components/UserMenu";
 import { Logo } from "@/components/Logo";
 import { api, type ApiError, useAppConfig } from "@/lib/api";
-import { useEngine } from "@/lib/asr";
+import { canSwitchEngine, useEngine } from "@/lib/asr";
+import { engineLabel, engineText, languageName, useText } from "@/lib/i18n";
 import { useUser } from "@/lib/useUser";
 import { isMicTested, parseSessionCode, useMicTested, useVoxSettings } from "@/lib/voxbridge";
 
 function HomeControlCenter() {
   const router = useRouter();
+  const { t, language: siteLanguage } = useText();
   const { user, error: userError } = useUser();
   const config = useAppConfig();
   const [settings, updateSettings] = useVoxSettings();
@@ -28,17 +31,18 @@ function HomeControlCenter() {
   const micTested = useMicTested(engine?.id, settings.spokenLanguage);
 
   if (userError) return <StatusScreen message={userError} isError />;
-  if (!user || !config) return <StatusScreen message="Loading…" />;
+  if (!user || !config) return <StatusScreen message={t("common.loading")} />;
 
   const language =
     config.languages.find((l) => l.code === settings.spokenLanguage) ?? config.languages[0];
+  const spoken = languageName(siteLanguage, language);
   const canTranslateTo = config.translationTargets.includes(settings.listenerLanguage);
 
   const handleJoin = (e: React.FormEvent) => {
     e.preventDefault();
     const code = parseSessionCode(sessionInput);
     if (code) router.push(`/session/listener?code=${code}`);
-    else setMessage("Enter a session link, or a code like abc-defg-hij.");
+    else setMessage(t("common.invalidCode"));
   };
 
   const handleNewSession = async () => {
@@ -64,8 +68,8 @@ function HomeControlCenter() {
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
       {/* Google Meet-Style Header with Session Controls */}
       <header className="w-full bg-surface-container-lowest">
-        <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-2 lg:grid lg:grid-cols-[1fr_auto_1fr]">
-          <Logo href="/" />
+        <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 sm:px-6 lg:grid lg:grid-cols-[1fr_auto_1fr]">
+          <Logo href="/" compact />
 
           {/* Center Session Join & Create Bar */}
           <form
@@ -84,8 +88,8 @@ function HomeControlCenter() {
                 type="text"
                 value={sessionInput}
                 onChange={(e) => setSessionInput(e.target.value)}
-                placeholder="Enter a code or link"
-                aria-label="Enter a session code or link"
+                placeholder={t("home.codePlaceholder")}
+                aria-label={t("home.codeLabel")}
                 className="h-full min-w-0 flex-1 bg-transparent px-2 font-body text-[16px] text-on-surface placeholder:text-on-surface-variant focus:outline-none"
               />
               <button
@@ -93,7 +97,7 @@ function HomeControlCenter() {
                 disabled={!sessionInput.trim()}
                 className="h-10 shrink-0 rounded-full bg-primary-container px-4.5 font-body text-label-lg text-on-primary-container transition-colors duration-state-change hover:bg-primary disabled:bg-surface-dim disabled:text-outline disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
               >
-                Join
+                {t("common.join")}
               </button>
             </div>
 
@@ -101,22 +105,23 @@ function HomeControlCenter() {
               type="button"
               onClick={handleNewSession}
               disabled={creating}
-              aria-label="New session"
+              aria-label={t("home.newLabel")}
               className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-primary-tint px-4.5 font-body text-label-lg text-on-primary-tint transition-colors duration-state-change hover:bg-primary hover:text-on-primary disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
             >
               <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 video_call
               </span>
-              <span className="hidden sm:inline">New</span>
+              <span className="hidden sm:inline">{t("home.new")}</span>
             </button>
           </form>
 
           {/* Right Utility Controls */}
-          <div className="flex items-center gap-3 shrink-0 lg:justify-self-end">
+          <div className="ml-auto flex items-center gap-1 sm:gap-2 shrink-0 lg:justify-self-end">
+            <LanguageMenu />
             <button
               type="button"
               onClick={() => setShowGuide((prev) => !prev)}
-              aria-label="Help and ASR guide"
+              aria-label={t("home.help")}
               aria-expanded={showGuide}
               className="inline-flex h-10 w-10 items-center justify-center rounded-full text-on-surface-variant transition-colors duration-state-change hover:bg-surface-container hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
             >
@@ -130,10 +135,10 @@ function HomeControlCenter() {
       </header>
 
       {/* Main Control Center */}
-      <main className="flex-1 mx-auto w-full max-w-6xl px-8 py-10 flex flex-col gap-8">
+      <main className="flex-1 mx-auto w-full max-w-3xl px-4 py-6 sm:px-8 sm:py-10 flex flex-col gap-6">
         {message && <Notice>{message}</Notice>}
         {needsTest && !micTested && (
-          <Notice>Test your microphone first, then start your session.</Notice>
+          <Notice>{t("home.testFirst")}</Notice>
         )}
 
         {showGuide && (
@@ -147,13 +152,11 @@ function HomeControlCenter() {
               </span>
               <div className="flex flex-col gap-1">
                 <h2 className="font-headline text-title-md text-on-surface">
-                  Quick ASR &amp; Session Guide
+                  {t("home.guideTitle")}
                 </h2>
                 <p className="font-body text-body-md text-on-surface-variant">
-                  To host, test your microphone, then click{" "}
-                  <strong>New</strong> and share the link, code or QR
-                  code. To listen, paste a link or code and click{" "}
-                  <strong>Join</strong>.
+                  {t("home.guideHost", { new: t("home.new") })}{" "}
+                  {t("home.guideListen", { join: t("common.join") })}
                 </p>
               </div>
             </div>
@@ -162,18 +165,40 @@ function HomeControlCenter() {
               onClick={() => setShowGuide(false)}
               className="rounded-full px-3 py-1 font-body text-label-sm text-primary hover:bg-primary-tint cursor-pointer"
             >
-              Dismiss
+              {t("common.dismiss")}
             </button>
           </div>
         )}
 
-        {/* Settings & ASR Test Grid */}
-        <div className="grid grid-cols-12 gap-8 items-start">
-          {/* Left 7 Columns: Settings (Languages & ASR Method) */}
-          <section className="col-span-12 lg:col-span-7 p-7 flex flex-col gap-6">
+        {/* The microphone test comes first: nobody can host without it. */}
+          <section
+            ref={testSection}
+            className="rounded-lg bg-surface-container-lowest p-4 sm:p-7 flex flex-col gap-5"
+          >
+            <h2 className="font-headline text-headline-md text-on-surface">
+              {t("home.testTitle")}
+            </h2>
+            <p className="font-body text-body-md text-on-surface-variant">
+              {t("home.testText")}
+            </p>
+            {engine ? (
+              <MicTest
+                key={`${engine.id}:${language.code}`}
+                engine={engine}
+                language={language}
+                canSwitch={canSwitchEngine(config, settings.asrMethod, language.code, engine.id)}
+              />
+            ) : (
+              <Notice>
+                {t("home.chooseOther")}
+              </Notice>
+            )}
+          </section>
+
+          <section className="rounded-lg bg-surface-container-lowest p-4 sm:p-7 flex flex-col gap-6">
             <div className="flex items-center gap-3 border-b border-outline-variant pb-4">
               <h2 className="font-headline text-headline-md text-on-surface">
-                Settings
+                {t("home.settings")}
               </h2>
             </div>
 
@@ -187,7 +212,7 @@ function HomeControlCenter() {
                   >
                     language
                   </span>
-                  Spoken Language
+                  {t("home.spoken")}
                 </span>
                 <select
                   value={settings.spokenLanguage}
@@ -205,7 +230,7 @@ function HomeControlCenter() {
                   ))}
                 </select>
                 <span className="font-body text-label-sm text-on-surface-variant">
-                  Language you speak when hosting
+                  {t("home.spokenHint")}
                 </span>
               </label>
 
@@ -217,7 +242,7 @@ function HomeControlCenter() {
                   >
                     translate
                   </span>
-                  Default Listener Language
+                  {t("home.listener")}
                 </span>
                 <select
                   value={settings.listenerLanguage}
@@ -235,9 +260,7 @@ function HomeControlCenter() {
                   ))}
                 </select>
                 <span className="font-body text-label-sm text-on-surface-variant">
-                  {canTranslateTo
-                    ? "Preferred translation when joining"
-                    : "Translation into this language is not set up on this server yet"}
+                  {t(canTranslateTo ? "home.listenerHint" : "home.listenerMissing")}
                 </span>
               </label>
             </div>
@@ -252,7 +275,7 @@ function HomeControlCenter() {
                   >
                     graphic_eq
                   </span>
-                  ASR Method
+                  {t("home.method")}
                 </span>
                 <select
                   id="asr-method-select"
@@ -260,11 +283,12 @@ function HomeControlCenter() {
                   onChange={(e) => updateSettings({ asrMethod: e.target.value })}
                   className="w-full rounded-sm border border-outline bg-surface-container-lowest px-3.5 py-2.5 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-tint"
                 >
-                  <option value="auto">Auto (best for your language)</option>
+                  <option value="auto">{t("home.auto")}</option>
                   {config.engines.map((option) => (
                     <option key={option.id} value={option.id} disabled={!option.available}>
-                      {option.label}
-                      {option.available ? "" : " (not available yet)"}
+                      {option.available
+                        ? engineLabel(t, option)
+                        : t("engine.unavailable", { name: engineLabel(t, option) })}
                     </option>
                   ))}
                 </select>
@@ -279,38 +303,12 @@ function HomeControlCenter() {
                 </span>
                 <p className="font-body text-body-md text-on-surface-variant">
                   {engine
-                    ? `${engine.description} Test it before you host.`
-                    : `No speech recognition is available for ${language.shortLabel} with this method in this browser. You can still listen in ${language.shortLabel}.`}
+                    ? `${engineText(t, engine)} ${t("home.testBefore")}`
+                    : t("home.noEngine", { language: spoken })}
                 </p>
               </div>
             </div>
           </section>
-
-          {/* Right 5 Columns: Test Selected ASR Method */}
-          <section
-            ref={testSection}
-            className="col-span-12 lg:col-span-5 p-7 flex flex-col gap-5"
-          >
-            <h2 className="font-headline text-title-lg text-on-surface">
-              Test ASR Method
-            </h2>
-            <p className="font-body text-body-md text-on-surface-variant">
-              Speak a short sentence to verify microphone capture and live
-              transcription quality before you start.
-            </p>
-            {engine ? (
-              <MicTest
-                key={`${engine.id}:${language.code}`}
-                engine={engine}
-                language={language}
-              />
-            ) : (
-              <Notice>
-                Choose another spoken language or ASR method to host a session.
-              </Notice>
-            )}
-          </section>
-        </div>
       </main>
     </div>
   );
@@ -318,7 +316,7 @@ function HomeControlCenter() {
 
 export default function HomePage() {
   return (
-    <Suspense fallback={<StatusScreen message="Loading…" />}>
+    <Suspense fallback={<StatusScreen message="" />}>
       <HomeControlCenter />
     </Suspense>
   );

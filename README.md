@@ -29,7 +29,7 @@ frontend if the backend is not on `http://127.0.0.1:4000`.
 | | Host with the browser | Host with Addis AI | Read translations |
 | --- | --- | --- | --- |
 | Amharic | some browsers | yes | Addis AI, Google, Claude, MyMemory |
-| Afaan Oromo | no | yes | Addis AI, Google, Claude, MyMemory |
+| Afaan Oromo | some browsers | yes | Addis AI, Google, Claude, MyMemory |
 | Sidama | no | yes | Addis AI, Claude |
 
 `ADDIS_API_KEY` turns on Addis AI for speech, translation and voices. "Listen" uses the device's own

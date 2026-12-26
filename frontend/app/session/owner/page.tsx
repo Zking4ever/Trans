@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Elapsed } from "@/components/Elapsed";
+import { LanguageMenu } from "@/components/LanguageMenu";
 import { MicTest } from "@/components/MicTest";
 import { Notice } from "@/components/Notice";
 import { SharePanel } from "@/components/SharePanel";
@@ -12,9 +13,10 @@ import { UserMenu } from "@/components/UserMenu";
 import { Logo } from "@/components/Logo";
 import { Waveform } from "@/components/Waveform";
 import { useAppConfig } from "@/lib/api";
-import { useEngine } from "@/lib/asr";
+import { canSwitchEngine, useEngine } from "@/lib/asr";
 import { useRecognizer } from "@/lib/asr/useRecognizer";
 import { useEndedRedirect } from "@/lib/useEndedRedirect";
+import { languageName as nameOf, useText } from "@/lib/i18n";
 import { useLiveSession } from "@/lib/useLiveSession";
 import { useUser } from "@/lib/useUser";
 import { initialsOf, useMicTested, useVoxSettings, type VoxSettings } from "@/lib/voxbridge";
@@ -33,6 +35,7 @@ function SessionOwnerContent() {
   const router = useRouter();
   const sessionCode = useSearchParams().get("code") ?? "";
 
+  const { t, language: siteLanguage } = useText();
   const { user, error: userError } = useUser();
   const config = useAppConfig();
   const [settings, updateSettings] = useVoxSettings();
@@ -47,6 +50,13 @@ function SessionOwnerContent() {
   const language = config?.languages.find((l) => l.code === session?.spokenLanguage);
   const engine = useEngine(config, session?.asrMethod ?? "auto", language?.code ?? "");
   const tested = useMicTested(engine?.id, language?.code ?? "");
+
+  const canSwitch = canSwitchEngine(
+    config,
+    session?.asrMethod ?? "auto",
+    language?.code ?? "",
+    engine?.id
+  );
 
   const isLive = session?.status === "live";
   const speaking = live.micOn;
@@ -66,13 +76,14 @@ function SessionOwnerContent() {
     sendInterim,
     sendFinal,
     onError: handleMicError,
+    canSwitch,
   });
 
   useEndedRedirect(session?.status, sessionCode);
 
   if (userError || live.error) return <StatusScreen message={userError ?? live.error!} isError />;
   if (!user || !config || !session || !language || role !== "owner") {
-    return <StatusScreen message="Loading speaker session…" />;
+    return <StatusScreen message={t("owner.loading")} />;
   }
 
   const { guest } = session;
@@ -100,32 +111,36 @@ function SessionOwnerContent() {
     void request("host:settings", { spokenLanguage, asrMethod, ...patch });
   };
 
-  const languageName = (code: string) =>
-    config.languages.find((l) => l.code === code)?.shortLabel ?? code;
+  const languageName = (code: string) => {
+    const found = config.languages.find((l) => l.code === code);
+    return found ? nameOf(siteLanguage, found) : code;
+  };
   const listenerCount = live.listeners.length;
   const statusLabel = !live.connected
-    ? "Reconnecting…"
+    ? t("session.reconnecting")
     : guest
-      ? `${guest.name} has the mic`
-      : speaking
-      ? "Broadcasting Live"
-      : isLive
-        ? "Paused"
-        : session.status === "ended"
-          ? "Ended"
-          : "Not started";
+      ? t("owner.hasMic", { name: guest.name })
+      : t(
+          speaking
+            ? "owner.broadcasting"
+            : isLive
+              ? "owner.paused"
+              : session.status === "ended"
+                ? "owner.ended"
+                : "owner.notStarted"
+        );
   const onAir = live.connected && (speaking || guest?.micOn === true);
   const notice =
     micError ??
-    (live.replaced ? "Your microphone is now used in another tab. Press Resume to use it here." : null);
+    (live.replaced ? t("owner.otherTab", { resume: t("owner.resume") }) : null);
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
       {/* Top Bar */}
       <header className="w-full border-b border-outline-variant bg-surface-container-lowest">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-8">
-          <div className="flex items-center gap-4">
-            <Logo href="/home" />
+        <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 sm:px-8">
+            <Logo href="/home" compact />
+            <div className="order-last flex w-full sm:order-none sm:mr-auto sm:w-auto">
             <span
               role="status"
               className={`rounded-full px-3 py-1 font-body text-label-sm inline-flex items-center gap-1.5 ${
@@ -141,14 +156,15 @@ function SessionOwnerContent() {
               />
               {statusLabel}
             </span>
-          </div>
+            </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 sm:gap-2">
             <button
               type="button"
+              aria-label={t("owner.share")}
               onClick={() => setShowShare((open) => !open)}
               aria-expanded={showShare}
-              className="flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-low px-4 py-1.5 text-primary transition-colors duration-state-change hover:bg-primary-tint cursor-pointer"
+              className="flex items-center gap-2 rounded-full border border-outline-variant bg-surface-container-low px-3 sm:px-4 py-1.5 text-primary transition-colors duration-state-change hover:bg-primary-tint cursor-pointer"
             >
               <span className="hidden sm:inline font-mono text-mono-md text-on-surface">
                 {session.code}
@@ -156,20 +172,21 @@ function SessionOwnerContent() {
               <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                 share
               </span>
-              <span className="font-body text-label-lg">Share</span>
+              <span className="hidden min-[440px]:inline font-body text-label-lg">{t("owner.share")}</span>
             </button>
+            <LanguageMenu />
             <UserMenu user={user} />
           </div>
         </div>
       </header>
 
       {/* Main Workspace: Transcription Area + Right-Hand Management Sidebar */}
-      <main className="flex-1 mx-auto w-full max-w-7xl px-8 py-6 grid grid-cols-12 gap-6 items-stretch">
+      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-4 sm:px-8 sm:py-6 grid grid-cols-12 gap-y-6 lg:gap-6 items-stretch">
         {/* Left Main Stage: Transcription + Separate Stop Button */}
-        <div className="col-span-12 lg:col-span-8 flex flex-col justify-between gap-6">
+        <div className="col-span-12 min-w-0 lg:col-span-8 flex flex-col justify-between gap-6">
           <section
-            aria-label="Live transcription stage"
-            className="flex-1 p-7 flex flex-col gap-6"
+            aria-label={t("owner.title")}
+            className="flex-1 sm:p-7 flex flex-col gap-6"
           >
             {notice && <Notice>{notice}</Notice>}
             {(showShare || session.status === "waiting") && (
@@ -182,12 +199,12 @@ function SessionOwnerContent() {
                 <Waveform variant="header" active={onAir} />
                 <div>
                   <h1 className="font-headline text-headline-md text-on-surface">
-                    Live Transcription
+                    {t("owner.title")}
                   </h1>
                   <p className="font-body text-label-sm text-on-surface-variant">
                     {guest
-                      ? `Speaker: ${guest.name} · ${languageName(guest.language)}`
-                      : `Speaker: ${session.ownerName} · ${language.shortLabel} · Engine: ${engine?.shortName ?? "none available"}`}
+                      ? `${t("session.speaker", { name: guest.name })} · ${languageName(guest.language)}`
+                      : `${t("session.speaker", { name: session.ownerName })} · ${languageName(language.code)}${engine ? ` · ${engine.shortName}` : ""}`}
                   </p>
                 </div>
               </div>
@@ -198,13 +215,12 @@ function SessionOwnerContent() {
 
             {/* Large Transcription Stream */}
             {session.status === "waiting" && engine && !tested ? (
-              <MicTest key={`${engine.id}:${language.code}`} engine={engine} language={language} />
+              <MicTest key={`${engine.id}:${language.code}`} engine={engine} language={language} canSwitch={canSwitch} />
             ) : (
               <div className="flex-1 flex flex-col gap-5">
                 {!engine && (
                   <Notice>
-                    No speech recognition is available for {language.shortLabel} with this method.
-                    Choose another in Session Settings.
+                    {t("owner.noEngine", { language: languageName(language.code) })}
                   </Notice>
                 )}
                 {live.segments.map((seg) => (
@@ -226,7 +242,7 @@ function SessionOwnerContent() {
                           lang={session.spokenLanguage}
                           className="font-body text-body-lg text-on-surface leading-relaxed"
                         >
-                          {seg.translation ?? "Translation unavailable"}
+                          {seg.translation ?? t("session.translationFailed")}
                         </p>
                       )}
                   </div>
@@ -238,10 +254,10 @@ function SessionOwnerContent() {
                   >
                     <div className="flex items-center justify-between">
                       <span className="font-mono text-mono-md text-primary">
-                        {guest ? guest.name : "Live"}
+                        {guest ? guest.name : t("session.live")}
                       </span>
                       <span className="font-body text-label-sm text-success">
-                        Streaming to {listenerCount} {listenerCount === 1 ? "listener" : "listeners"}
+                        {t("owner.streaming", { count: listenerCount })}
                       </span>
                     </div>
                     <p
@@ -251,8 +267,8 @@ function SessionOwnerContent() {
                     >
                       {live.interim ||
                         (guest && !guest.micOn
-                          ? `Waiting for ${guest.name} to turn on the microphone…`
-                          : "Listening…")}
+                          ? t("owner.waitingMic", { name: guest.name })
+                          : t("session.listening"))}
                     </p>
                   </div>
                 )}
@@ -272,7 +288,7 @@ function SessionOwnerContent() {
                 <span className="material-symbols-outlined text-[22px]" aria-hidden="true">
                   undo
                 </span>
-                <span className="font-body text-label-lg">Take the mic back</span>
+                <span className="font-body text-label-lg">{t("owner.takeBack")}</span>
               </button>
             )}
             {session.status !== "ended" && !guest && (
@@ -290,7 +306,7 @@ function SessionOwnerContent() {
                   {speaking ? "pause" : "mic"}
                 </span>
                 <span className="font-body text-label-lg">
-                  {speaking ? "Pause" : isLive ? "Resume" : "Start session"}
+                  {t(speaking ? "owner.pause" : isLive ? "owner.resume" : "owner.start")}
                 </span>
               </button>
             )}
@@ -309,7 +325,7 @@ function SessionOwnerContent() {
                 stop_circle
               </span>
               <span className="font-body text-label-lg">
-                {session.status === "ended" ? "Leave" : "Stop session"}
+                {t(session.status === "ended" ? "common.leave" : "owner.stop")}
               </span>
             </button>
           </div>
@@ -317,8 +333,8 @@ function SessionOwnerContent() {
 
         {/* Right-Hand Sidebar: Session Settings & Participant Management */}
         <aside
-          aria-label="Session settings and participant management"
-          className="col-span-12 lg:col-span-4 rounded-xl p-6 flex flex-col gap-6"
+          aria-label={t("owner.settings")}
+          className="col-span-12 min-w-0 lg:col-span-4 rounded-xl sm:p-6 flex flex-col gap-6"
         >
           {/* Session Settings Block */}
           <section className="flex flex-col gap-4 border-b border-outline-variant pb-5">
@@ -330,13 +346,13 @@ function SessionOwnerContent() {
                 tune
               </span>
               <h2 className="font-headline text-title-lg text-on-surface">
-                Session Settings
+                {t("owner.settings")}
               </h2>
             </div>
 
             <label className="flex flex-col gap-1.5">
               <span className="font-body text-label-sm text-on-surface-variant">
-                Spoken language
+                {t("home.spoken")}
               </span>
               <select
                 value={session.spokenLanguage}
@@ -354,7 +370,7 @@ function SessionOwnerContent() {
 
             <label className="flex flex-col gap-1.5">
               <span className="font-body text-label-sm text-on-surface-variant">
-                Active ASR method
+                {t("home.method")}
               </span>
               <select
                 value={session.asrMethod}
@@ -362,11 +378,12 @@ function SessionOwnerContent() {
                 disabled={session.status === "ended"}
                 className="w-full rounded-sm border border-outline bg-surface-container-lowest px-3 py-2 font-body text-body-md text-on-surface focus:border-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
-                <option value="auto">Auto</option>
+                <option value="auto">{t("owner.autoShort")}</option>
                 {config.engines.map((option) => (
                   <option key={option.id} value={option.id} disabled={!option.available}>
-                    {option.shortName}
-                    {option.available ? "" : " (not available yet)"}
+                    {option.available
+                      ? option.shortName
+                      : t("engine.unavailable", { name: option.shortName })}
                   </option>
                 ))}
               </select>
@@ -384,7 +401,7 @@ function SessionOwnerContent() {
                   group
                 </span>
                 <h2 className="font-headline text-title-lg text-on-surface">
-                  Participants
+                  {t("owner.participants")}
                 </h2>
               </div>
               <span
@@ -399,7 +416,7 @@ function SessionOwnerContent() {
 
             {listenerCount === 0 && (
               <p className="font-body text-body-md text-on-surface-variant">
-                No one has joined yet. Share the link, code or QR code.
+                {t("owner.noOne")}
               </p>
             )}
             <ul className="flex flex-col gap-3">
@@ -407,7 +424,7 @@ function SessionOwnerContent() {
                 p.handRaised ? (
                   <li
                     key={p.id}
-                    className="flex items-center justify-between gap-3 rounded-lg border border-outline-variant bg-warning-container/40 p-3"
+                    className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-lg border border-outline-variant bg-warning-container/40 p-3"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
@@ -422,16 +439,15 @@ function SessionOwnerContent() {
                           {p.name}
                         </p>
                         <p className="font-body text-label-sm text-on-surface-variant">
-                          Wants to speak · {languageName(p.language)}
+                          {t("owner.wantsToSpeak", { language: languageName(p.language) })}
                         </p>
                       </div>
                     </div>
-                    <div className="flex shrink-0 items-center gap-2">
+                    <div className="ml-auto flex shrink-0 items-center gap-2">
                     <button
                       type="button"
                       onClick={() => ask("host:lower-hand", { userId: p.id })}
-                      aria-label={`Lower the hand of ${p.name}`}
-                      title="Lower hand"
+                      aria-label={t("owner.lowerHand", { name: p.name })}
                       className="inline-flex h-8 w-8 items-center justify-center rounded-full text-on-surface-variant cursor-pointer hover:bg-surface-container-low"
                     >
                       <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
@@ -442,7 +458,7 @@ function SessionOwnerContent() {
                       type="button"
                       onClick={() => ask("host:give-mic", { userId: p.id })}
                       disabled={!isLive}
-                      title={isLive ? "Give this person the microphone" : "Start the session first"}
+                      title={t(isLive ? "owner.letSpeakHint" : "owner.startFirst")}
                       className="inline-flex items-center gap-1 rounded-full bg-warning-container px-3 py-1.5 text-on-warning-container disabled:opacity-60 cursor-pointer hover:opacity-90"
                     >
                       <span
@@ -451,7 +467,7 @@ function SessionOwnerContent() {
                       >
                         front_hand
                       </span>
-                      <span className="font-body text-label-sm">Let speak</span>
+                      <span className="font-body text-label-sm">{t("owner.letSpeak")}</span>
                     </button>
                     </div>
                   </li>
@@ -473,8 +489,9 @@ function SessionOwnerContent() {
                           {p.name}
                         </p>
                         <p className="font-body text-label-sm text-on-surface-variant">
-                          {p.id === guest?.id ? "Has the mic" : "Listening"} ·{" "}
-                          {languageName(p.language)}
+                          {t(p.id === guest?.id ? "owner.hasMicShort" : "owner.isListening", {
+                            language: languageName(p.language),
+                          })}
                         </p>
                       </div>
                     </div>
@@ -493,9 +510,9 @@ function SessionOwnerContent() {
       </main>
       {confirmStop && (
         <ConfirmDialog
-          title="Stop this session?"
-          message="It ends for everyone, and it can't be started again."
-          confirmLabel={stopping ? "Stopping…" : "Stop session"}
+          title={t("owner.stopTitle")}
+          message={t("owner.stopText")}
+          confirmLabel={t(stopping ? "owner.stopping" : "owner.stop")}
           busy={stopping}
           onConfirm={handleStop}
           onCancel={() => setConfirmStop(false)}
@@ -507,7 +524,7 @@ function SessionOwnerContent() {
 
 export default function SessionOwnerPage() {
   return (
-    <Suspense fallback={<StatusScreen message="Loading speaker session…" />}>
+    <Suspense fallback={<StatusScreen message="" />}>
       <SessionOwnerContent />
     </Suspense>
   );

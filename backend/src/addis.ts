@@ -20,13 +20,14 @@ export class AddisError extends Error {
 /** Turns a failure into a message people can act on. */
 export function addisFailure(error: unknown, code: string, fallback: string): AppError {
   const status = error instanceof AddisError ? error.status : 0;
-  const message =
-    status === 401 || status === 403
-      ? "Addis AI did not accept the server's API key."
-      : status === 402
-        ? "The Addis AI account has run out of credit."
-        : fallback;
-  return new AppError(502, code, message, { cause: error });
+  const cause = { cause: error };
+  if (status === 401 || status === 403) {
+    return new AppError(502, "addis_key", "Addis AI did not accept the server's API key.", cause);
+  }
+  if (status === 402) {
+    return new AppError(502, "addis_credit", "The Addis AI account has run out of credit.", cause);
+  }
+  return new AppError(502, code, fallback, cause);
 }
 
 /** Sends a POST request, trying once more when Addis AI is briefly busy. */

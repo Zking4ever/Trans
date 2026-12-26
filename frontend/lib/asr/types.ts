@@ -6,8 +6,11 @@ export interface RecognizerOptions {
   onInterim(text: string): void;
   /** A finished piece of speech. */
   onFinal(text: string): void;
-  /** Recognition has stopped and will not restart by itself. */
-  onError(message: string): void;
+  /**
+   * Recognition has stopped and will not restart by itself. `unsupported` means
+   * this engine cannot do the language here, so another one should take over.
+   */
+  onError(message: string, options?: { unsupported: boolean }): void;
 }
 
 export interface Recognizer {

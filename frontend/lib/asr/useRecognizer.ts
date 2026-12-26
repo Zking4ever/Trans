@@ -7,6 +7,8 @@ interface Handlers {
   sendFinal(text: string): void;
   /** Must be stable (useCallback), or the microphone restarts on every render. */
   onError(message: string): void;
+  /** Another engine takes over by itself if this one cannot do the language. */
+  canSwitch: boolean;
 }
 
 /** Runs the microphone while `on`, and restarts it when the engine or language changes. */
@@ -14,7 +16,7 @@ export function useRecognizer(
   on: boolean,
   engineId: string | undefined,
   language: Language | undefined,
-  { sendInterim, sendFinal, onError }: Handlers
+  { sendInterim, sendFinal, onError, canSwitch }: Handlers
 ) {
   useEffect(() => {
     if (!on || !engineId || !language) return;
@@ -22,8 +24,11 @@ export function useRecognizer(
       language,
       onInterim: sendInterim,
       onFinal: sendFinal,
-      onError,
+      onError: (message, options) => {
+        // The engine changes next, which starts the microphone again below.
+        if (!(options?.unsupported && canSwitch)) onError(message);
+      },
     });
     return () => void recognizer.stop();
-  }, [on, engineId, language, sendInterim, sendFinal, onError]);
+  }, [on, engineId, language, sendInterim, sendFinal, onError, canSwitch]);
 }

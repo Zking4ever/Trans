@@ -41,6 +41,10 @@ it("sends audio to Scribe and retries once when it is busy", async () => {
   expect(mock).toHaveBeenCalledTimes(2);
   const [url, init] = mock.mock.calls[1]!;
   expect(url).toContain("/api/v1/scribe/transcribe?language=om");
+  // Scribe refuses requests without an id, and a retry must reuse it.
+  const id = (call: unknown[]) => new URL(String(call[0])).searchParams.get("request_id");
+  expect(id(mock.mock.calls[0]!)).toMatch(/^[\w-]{36}$/);
+  expect(id(mock.mock.calls[1]!)).toBe(id(mock.mock.calls[0]!));
   expect(((init?.body as FormData).get("audio") as File).name).toBe("speech.webm");
 });
 

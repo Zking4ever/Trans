@@ -44,11 +44,11 @@
   --color-inverse-on-surface: #F3F3F3;
 
   /* Typography */
-  --font-display: "Red Hat Text", sans-serif;
-  --font-headline: "Red Hat Text", sans-serif;
-  --font-title: "Radio Canada Big", sans-serif;
+  --font-display: "Red Hat Text", "Noto Sans Ethiopic", sans-serif;
+  --font-headline: "Red Hat Text", "Noto Sans Ethiopic", sans-serif;
+  --font-title: "Radio Canada Big", "Noto Sans Ethiopic", sans-serif;
   --font-body: "Radio Canada Big", "Noto Sans Ethiopic", sans-serif;
-  --font-label: "Radio Canada Big", sans-serif;
+  --font-label: "Radio Canada Big", "Noto Sans Ethiopic", sans-serif;
   --font-brand: "Outfit", "Noto Sans Ethiopic", sans-serif;
   --font-caption: "Noto Sans", "Noto Sans Ethiopic", sans-serif;
   --font-mono: "Fira Code", monospace;

@@ -7,9 +7,9 @@ export interface Language {
   label: string;
   shortLabel: string;
   /**
-   * Tag for the browser's SpeechRecognition, or null when Chrome does not
-   * offer the language. Chrome's list has Amharic but not Afaan Oromoo or Sidaamu.
-   * Other browsers may offer fewer; the frontend notices and uses another engine.
+   * Tag for the browser's SpeechRecognition, or null when no browser offers the
+   * language. Browsers differ: am-ET and om-ET work in some and not in others.
+   * The frontend notices when one does not work and uses another engine.
    */
   webSpeech: string | null;
   /** Code used by Google Translate, or null when it does not offer the language. */
@@ -27,7 +27,7 @@ const lang = (
 export const LANGUAGES: readonly Language[] = [
   lang("en", "English", "English", "en-US"),
   lang("am", "Amharic (አማርኛ)", "Amharic", "am-ET"),
-  lang("om", "Afaan Oromo (Afaan Oromoo)", "Afaan Oromo", null),
+  lang("om", "Afaan Oromo (Afaan Oromoo)", "Afaan Oromo", "om-ET"),
   lang("sid", "Sidama (Sidaamu Afoo)", "Sidama", null, null),
   lang("ti", "Tigrinya (ትግርኛ)", "Tigrinya", null),
   lang("so", "Somali (Soomaali)", "Somali", null),
