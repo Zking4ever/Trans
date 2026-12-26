@@ -21,6 +21,11 @@ import { unlockAudio, useHasVoice, useReadAloud } from "@/lib/useSpeech";
 import { useUser } from "@/lib/useUser";
 import { useVoxSettings } from "@/lib/voxbridge";
 
+/** Buttons with the icon above the text. */
+const DOCK_BUTTON =
+  "flex min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2.5 disabled:opacity-50";
+const DOCK_LABEL = "max-w-full text-center font-body text-label-sm wrap-break-word";
+
 function SessionListenerContent() {
   const router = useRouter();
   const sessionCode = useSearchParams().get("code") ?? "";
@@ -145,9 +150,9 @@ function SessionListenerContent() {
       </header>
 
       {/* Main Listener Stage */}
-      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-4 sm:px-8 sm:py-6 flex flex-col gap-6">
+      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-4 sm:px-8 sm:py-6 flex flex-col gap-6 lg:flex-row">
         {/* 1. Bottom Control Group: Listen, Raise Hand, Stop (Google Meet-style Dock) */}
-        <section className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
+        <section className="flex flex-col gap-4 lg:w-64 lg:shrink-0">
             {/* Language Selector at the Top */}
             <div className="flex flex-col gap-2">
               <label htmlFor="listener-language">
@@ -166,7 +171,11 @@ function SessionListenerContent() {
                 ))}
               </select>
             </div>
-          <div className="inline-flex flex-wrap items-center justify-center gap-2 sm:gap-3 rounded-xl border border-outline-variant bg-surface-container-lowest px-3 py-3 sm:px-5 shadow-md">
+          <div
+            className={`grid gap-2 rounded-xl border border-outline-variant bg-surface-container-lowest p-3 shadow-md ${
+              hasMic ? "grid-cols-4 lg:grid-cols-2" : "grid-cols-3"
+            }`}
+          >
             <button
               id="btn-listen"
               type="button"
@@ -179,19 +188,19 @@ function SessionListenerContent() {
               title={
                 t(hasVoice ? "listener.listenHint" : "listener.noVoiceHint")
               }
-              className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
+              className={`${DOCK_BUTTON} disabled:cursor-not-allowed transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
                 isListening
                   ? "bg-primary-container text-on-primary-container hover:bg-primary"
                   : "border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low"
               }`}
             >
               <span
-                className="material-symbols-outlined text-[20px]"
+                className="material-symbols-outlined text-[24px]"
                 aria-hidden="true"
               >
                 {isListening ? "headphones" : "headset_off"}
               </span>
-              <span className="font-body text-label-lg">
+              <span className={DOCK_LABEL}>
                 {t(
                   isListening
                     ? "listener.listening"
@@ -210,16 +219,16 @@ function SessionListenerContent() {
                   aria-pressed={micOn}
                   onClick={toggleMic}
                   disabled={!engine || !live.connected}
-                  className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 disabled:opacity-50 transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
+                  className={`${DOCK_BUTTON} transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
                     micOn
                       ? "bg-primary-container text-on-primary-container hover:bg-primary"
                       : "bg-primary-tint text-on-primary-tint hover:bg-secondary-container"
                   }`}
                 >
-                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
                     {micOn ? "mic" : "mic_off"}
                   </span>
-                  <span className="font-body text-label-lg">{t(micOn ? "listener.micOn" : "listener.micOff")}</span>
+                  <span className={DOCK_LABEL}>{t(micOn ? "listener.micOn" : "listener.micOff")}</span>
                 </button>
                 <button
                   type="button"
@@ -228,9 +237,12 @@ function SessionListenerContent() {
                     void request("speaker:done");
                   }}
                   disabled={!live.connected}
-                  className="inline-flex items-center rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 font-body text-label-lg text-on-surface disabled:opacity-50 transition-colors duration-state-change hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
+                  className={`${DOCK_BUTTON} border border-outline-variant bg-surface-container-lowest text-on-surface transition-colors duration-state-change hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer`}
                 >
-                  {t("listener.done")}
+                  <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
+                    check
+                  </span>
+                  <span className={DOCK_LABEL}>{t("listener.done")}</span>
                 </button>
               </>
             ) : (
@@ -240,19 +252,19 @@ function SessionListenerContent() {
               aria-pressed={handRaised}
               onClick={() => void request("listener:hand", { raised: !handRaised })}
               disabled={ended || !live.connected}
-              className={`inline-flex items-center gap-2 rounded-full border border-outline-variant px-5 py-2.5 disabled:opacity-50 transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
+              className={`${DOCK_BUTTON} border border-outline-variant transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
                 handRaised
                   ? "bg-warning-container text-on-warning-container"
                   : "bg-surface-container-lowest text-on-surface hover:bg-surface-container-low"
               }`}
             >
               <span
-                className="material-symbols-outlined text-[20px]"
+                className="material-symbols-outlined text-[24px]"
                 aria-hidden="true"
               >
                 front_hand
               </span>
-              <span className="font-body text-label-lg">
+              <span className={DOCK_LABEL}>
                 {t(handRaised ? "listener.raised" : "listener.raise")}
               </span>
             </button>
@@ -262,16 +274,16 @@ function SessionListenerContent() {
               id="btn-stop"
               type="button"
               onClick={() => router.push("/home")}
-              className="inline-flex items-center gap-2 rounded-full bg-error px-6 py-2.5 text-on-error transition-opacity duration-state-change hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-error cursor-pointer"
+              className={`${DOCK_BUTTON} bg-error text-on-error transition-opacity duration-state-change hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-error cursor-pointer`}
             >
               <span
-                className="material-symbols-outlined text-[20px]"
+                className="material-symbols-outlined text-[24px]"
                 style={{ fontVariationSettings: "'FILL' 1" }}
                 aria-hidden="true"
               >
                 logout
               </span>
-              <span className="font-body text-label-lg">{t("common.leave")}</span>
+              <span className={DOCK_LABEL}>{t("common.leave")}</span>
             </button>
           </div>
           {notice && <Notice>{notice}</Notice>}
@@ -282,7 +294,7 @@ function SessionListenerContent() {
         {/* 2. Visually Prominent Waveform && Original and Translation, side by side on large screens */}
         <section
           aria-label={t("listener.captions")}
-          className="w-full flex flex-col items-center gap-4"
+          className="w-full min-w-0 flex-1 flex flex-col items-center gap-4"
         >
           <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <div className="flex items-center gap-2">
@@ -314,12 +326,12 @@ function SessionListenerContent() {
             <Waveform variant="prominent" active={speaking && live.interim !== ""} />
           </div>
 
-          <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-2">
+          <div className={`grid w-full grid-cols-1 gap-4 ${hasMic ? "" : "lg:grid-cols-2"}`}>
             <CaptionBox
               label={t("listener.original")}
               header={
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                  <div className="flex items-center gap-2">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex shrink-0 items-center gap-2">
                     <span
                       className="material-symbols-outlined shrink-0 text-[20px] text-on-surface-variant"
                       aria-hidden="true"
@@ -330,7 +342,7 @@ function SessionListenerContent() {
                       {t("listener.original")}
                     </h2>
                   </div>
-                  <span className="rounded-full bg-surface-container-low px-3 py-1 font-body text-label-sm text-on-surface-variant">
+                  <span className="min-w-0 truncate rounded-full bg-surface-container-low px-3 py-1 font-body text-label-sm text-on-surface-variant">
                     {languageName(originalLanguage)}
                   </span>
                 </div>
@@ -353,34 +365,37 @@ function SessionListenerContent() {
               )}
             </CaptionBox>
 
-            <CaptionBox
-              label={t("listener.translated")}
-              header={
-                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-                  <div className="flex items-center gap-2">
+            {/* Whoever has the microphone only needs their own words. */}
+            {!hasMic && (
+              <CaptionBox
+                label={t("listener.translated")}
+                header={
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span
+                        className="material-symbols-outlined shrink-0 text-[20px] text-primary"
+                        aria-hidden="true"
+                      >
+                        translate
+                      </span>
+                      <h2 className="font-headline text-title-lg text-on-surface">
+                        {t("listener.translated")}
+                      </h2>
+                    </div>
                     <span
-                      className="material-symbols-outlined shrink-0 text-[20px] text-primary"
-                      aria-hidden="true"
+                      id="target-lang-badge"
+                      className="min-w-0 truncate rounded-full bg-primary-tint px-3 py-1 font-body text-label-sm text-on-primary-tint"
                     >
-                      translate
+                      {languageName(language)}
                     </span>
-                    <h2 className="font-headline text-title-lg text-on-surface">
-                      {t("listener.translated")}
-                    </h2>
                   </div>
-                  <span
-                    id="target-lang-badge"
-                    className="rounded-full bg-primary-tint px-3 py-1 font-body text-label-sm text-on-primary-tint"
-                  >
-                    {languageName(language)}
-                  </span>
+                }
+              >
+                <div id="translated-caption-text" aria-live="polite">
+                  <CaptionText {...captions} show="translation" />
                 </div>
-              }
-            >
-              <div id="translated-caption-text" aria-live="polite">
-                <CaptionText {...captions} show="translation" />
-              </div>
-            </CaptionBox>
+              </CaptionBox>
+            )}
           </div>
         </section>
       </main>
