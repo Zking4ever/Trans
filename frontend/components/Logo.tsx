@@ -6,7 +6,7 @@ interface LogoProps {
 }
 
 /** The Redeemed "R". app/icon.svg is the same drawing. */
-function LogoMark({ className }: { className: string }) {
+export function LogoMark({ className }: { className: string }) {
   return (
     <svg viewBox="0 0 88 149" className={className} fill="none" aria-hidden="true">
       <g strokeWidth="15">
