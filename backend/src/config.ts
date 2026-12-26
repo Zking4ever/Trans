@@ -15,7 +15,8 @@ const optional = z
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   PORT: z.coerce.number().int().default(4000),
-  HOST: z.string().default("127.0.0.1"),
+  /** Only this machine by default. Render needs 0.0.0.0 to reach the server. */
+  HOST: optional,
   /** Address people open in the browser. Used for share links and the Google callback. */
   PUBLIC_URL: z.url().default("http://localhost:3000"),
   DATABASE_PATH: z.string().default("./data/voxbridge.db"),
@@ -61,6 +62,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   const publicOrigin = new URL(parsed.data.PUBLIC_URL).origin;
   return {
     ...parsed.data,
+    HOST: parsed.data.HOST ?? (env.RENDER ? "0.0.0.0" : "127.0.0.1"),
     publicOrigin,
     secureCookies: publicOrigin.startsWith("https://"),
   };

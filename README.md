@@ -53,3 +53,20 @@ Other languages are in `backend/src/languages.ts`.
 - Phones cannot open `localhost`, and browsers only allow the microphone over HTTPS, so share links
   need a public HTTPS address. Set it as `PUBLIC_URL` and add its callback in Google Cloud.
 - Run one backend process: who is connected is kept in memory.
+
+### Render
+
+Two web services from this repository:
+
+| | Backend | Frontend |
+| --- | --- | --- |
+| Root directory | `backend` | `frontend` |
+| Build command | `npm ci --include=dev && npm run build` | `npm ci --include=dev && npm run build` |
+| Start command | `npm start` | `npm start` |
+| Environment | the settings from `backend/.env.example` | `BACKEND_URL`: the backend's address |
+
+- The backend's `PUBLIC_URL` is the **frontend's** address, because people only ever open that one.
+- `BACKEND_URL` is read during the build, so rebuild the frontend after changing it.
+- Without a persistent disk, Render erases the database (users, sessions, transcripts) on every
+  deploy and restart. Add a disk and point `DATABASE_PATH` at it, such as
+  `/var/data/voxbridge.db`.
