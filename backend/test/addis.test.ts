@@ -2,7 +2,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { addisAsr } from "../src/asr/addis.js";
 import { getLanguage } from "../src/languages.js";
 import { addisTranslate } from "../src/translation/addis.js";
-import { Translator } from "../src/translation/translator.js";
+import { loadConfig } from "../src/config.js";
+import { createProviders, Translator } from "../src/translation/translator.js";
 import type { TranslationProvider } from "../src/translation/types.js";
 import { addisVoice } from "../src/voice/addis.js";
 
@@ -83,4 +84,13 @@ it("makes a voice clip and downloads it", async () => {
   });
   // The signed address belongs to another host, which must not see the key.
   expect(mock.mock.calls[1]![1]?.headers).toBeUndefined();
+});
+
+it("uses Addis AI whenever its key is set, first unless the order says otherwise", () => {
+  const ids = (providers: string) =>
+    createProviders(loadConfig({ ADDIS_API_KEY: "sk_test", TRANSLATION_PROVIDERS: providers })).map(
+      (provider) => provider.id
+    );
+  expect(ids("google,claude,mymemory")).toEqual(["addis", "mymemory"]);
+  expect(ids("mymemory,addis")).toEqual(["mymemory", "addis"]);
 });

@@ -21,24 +21,48 @@ export function useHasVoice(language: string): boolean {
   return available.split(",").includes(language);
 }
 
-/** Reads captions one after another. */
-interface Reader {
-  read(segmentId: number, text: string): void;
-  stop(): void;
-}
+const START_MS = 5000;
 
-function deviceReader(language: string): Reader {
+/** Speaks with the device's own voice. Fails if the device stays silent. */
+function speakOnDevice(text: string, language: string, signal: AbortSignal): Promise<void> {
   const { speechSynthesis } = window;
-  return {
-    read(_segmentId, text) {
-      const utterance = new SpeechSynthesisUtterance(text);
-      utterance.lang = language;
-      utterance.voice =
-        speechSynthesis.getVoices().find((voice) => languageOf(voice) === language) ?? null;
-      speechSynthesis.speak(utterance);
-    },
-    stop: () => speechSynthesis.cancel(),
-  };
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.voice =
+    speechSynthesis.getVoices().find((voice) => languageOf(voice) === language) ?? null;
+  utterance.lang = utterance.voice?.lang ?? language;
+
+  return new Promise<void>((resolve, reject) => {
+    const fail = (reason: unknown) => {
+      reject(reason);
+      speechSynthesis.cancel();
+    };
+    const silent = () => fail(new Error("This device's voice did not start."));
+    let timer = window.setTimeout(silent, START_MS);
+    const abort = () => fail(signal.reason);
+    signal.addEventListener("abort", abort);
+    const cleanUp = () => {
+      window.clearTimeout(timer);
+      signal.removeEventListener("abort", abort);
+    };
+    utterance.onstart = () => {
+      window.clearTimeout(timer);
+      // Some browsers never report the end, which would hold up every later caption.
+      timer = window.setTimeout(() => {
+        cleanUp();
+        resolve();
+        speechSynthesis.cancel();
+      }, 10_000 + text.length * 200);
+    };
+    utterance.onend = () => {
+      cleanUp();
+      resolve();
+    };
+    utterance.onerror = () => {
+      cleanUp();
+      reject(new Error("This device could not read the caption aloud."));
+    };
+    speechSynthesis.speak(utterance);
+  });
 }
 
 const SILENCE =
@@ -55,6 +79,11 @@ export function unlockAudio() {
   const audio = getPlayer();
   audio.src = SILENCE;
   audio.play().catch(() => {});
+  if ("speechSynthesis" in window) {
+    const silence = new SpeechSynthesisUtterance(" ");
+    silence.volume = 0;
+    window.speechSynthesis.speak(silence);
+  }
 }
 
 async function play(clip: Blob, signal: AbortSignal) {
@@ -77,14 +106,26 @@ async function play(clip: Blob, signal: AbortSignal) {
   }
 }
 
-/** Plays clips made by the server. The next one loads while the current one plays. */
-function serverReader(
-  sessionCode: string,
+/** Reads captions one after another. */
+interface Reader {
+  read(segmentId: number, text: string): void;
+  stop(): void;
+}
+
+/**
+ * Uses the device's voice when it has one, and otherwise the server's (Addis AI).
+ * If the device's voice fails, the server's takes over for the rest.
+ */
+function createReader(
   language: string,
+  deviceVoice: boolean,
+  /** The session to get clips from, or null when the server lacks the language. */
+  sessionCode: string | null,
   onResult: (error: string | null) => void
 ): Reader {
   const abort = new AbortController();
   const { signal } = abort;
+  let useDevice = deviceVoice;
   let queue = Promise.resolve();
 
   const load = async (segmentId: number) => {
@@ -96,12 +137,23 @@ function serverReader(
   };
 
   return {
-    read(segmentId) {
-      const clip = load(segmentId);
-      clip.catch(() => {}); // Reported below, when its turn comes.
+    read(segmentId, text) {
+      // Loaded early, so it is ready when the caption before it ends.
+      const early = useDevice ? null : load(segmentId);
+      early?.catch(() => {}); // Reported below, when its turn comes.
       queue = queue.then(async () => {
+        if (signal.aborted) return;
         try {
-          await play(await clip, signal);
+          if (useDevice) {
+            try {
+              await speakOnDevice(text, language, signal);
+              return onResult(null);
+            } catch (error) {
+              if (signal.aborted || sessionCode === null) throw error;
+              useDevice = false;
+            }
+          }
+          await play(await (early ?? load(segmentId)), signal);
           onResult(null);
         } catch (error) {
           if (!signal.aborted) onResult((error as Error).message);
@@ -112,42 +164,52 @@ function serverReader(
   };
 }
 
+interface ReadAloudOptions {
+  enabled: boolean;
+  /** Skips captions for now, for example while this person is speaking. */
+  paused: boolean;
+  segments: Segment[];
+  language: string;
+  deviceVoice: boolean;
+  /** Where to get the server's voice, or null when it lacks the language. */
+  serverSession: string | null;
+}
+
 /**
- * Reads new captions aloud, in order, from the moment it is turned on. Uses the
- * device's voice, or the server's when `serverSession` is given. Returns what
- * went wrong with the latest caption, if anything.
+ * Reads captions aloud, in order, starting with the latest one. Returns what
+ * went wrong with the last caption, if anything.
  */
-export function useReadAloud(
-  enabled: boolean,
-  segments: Segment[],
-  language: string,
-  serverSession: string | null
-): string | null {
+export function useReadAloud(options: ReadAloudOptions): string | null {
+  const { enabled, paused, segments, language, deviceVoice, serverSession } = options;
   const [error, setError] = useState<string | null>(null);
   const reader = useRef<Reader | null>(null);
   const lastRead = useRef<number | null>(null);
 
   useEffect(() => {
     if (!enabled) return;
-    const current =
-      serverSession === null
-        ? deviceReader(language)
-        : serverReader(serverSession, language, setError);
+    return () => {
+      lastRead.current = null;
+    };
+  }, [enabled, language]);
+
+  useEffect(() => {
+    if (!enabled || paused) return;
+    const current = createReader(language, deviceVoice, serverSession, setError);
     reader.current = current;
     return () => {
       current.stop();
       reader.current = null;
-      lastRead.current = null;
       setError(null);
     };
-  }, [enabled, language, serverSession]);
+  }, [enabled, paused, language, deviceVoice, serverSession]);
 
   useEffect(() => {
     if (!enabled) return;
-    if (lastRead.current === null) {
+    if (paused) {
       lastRead.current = segments.at(-1)?.id ?? 0;
       return;
     }
+    lastRead.current ??= segments.at(-2)?.id ?? 0;
     for (const segment of segments) {
       if (segment.id <= lastRead.current) continue;
       const text = segment.language === language ? segment.text : segment.translation;
@@ -155,7 +217,7 @@ export function useReadAloud(
       lastRead.current = segment.id;
       if (text) reader.current?.read(segment.id, text);
     }
-  }, [enabled, segments, language, serverSession]);
+  }, [enabled, paused, segments, language, deviceVoice, serverSession]);
 
   return error;
 }

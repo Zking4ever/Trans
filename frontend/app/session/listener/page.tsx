@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Elapsed } from "@/components/Elapsed";
 import { Notice } from "@/components/Notice";
@@ -9,6 +9,9 @@ import { UserMenu } from "@/components/UserMenu";
 import { Logo } from "@/components/Logo";
 import { Waveform } from "@/components/Waveform";
 import { useAppConfig } from "@/lib/api";
+import { useEngine } from "@/lib/asr";
+import { useRecognizer } from "@/lib/asr/useRecognizer";
+import { useEndedRedirect } from "@/lib/useEndedRedirect";
 import { useLiveSession } from "@/lib/useLiveSession";
 import { unlockAudio, useHasVoice, useReadAloud } from "@/lib/useSpeech";
 import { useUser } from "@/lib/useUser";
@@ -26,18 +29,42 @@ function SessionListenerContent() {
   const [settings, updateSettings] = useVoxSettings();
   const language = settings.listenerLanguage;
   const live = useLiveSession(sessionCode, language, user !== null);
-  const { session, role, request, handRaised } = live;
+  const { session, role, request, handRaised, micOn, startSpeaking, pauseSpeaking } = live;
+  const { sendInterim, sendFinal } = live;
 
   const [readAloud, setReadAloud] = useState(false);
+  // Next.js keeps this page's state after leaving it, so reading aloud is switched off here.
+  useEffect(() => () => setReadAloud(false), []);
   const hasDeviceVoice = useHasVoice(language);
   const hasVoice = hasDeviceVoice || Boolean(config?.voices.includes(language));
   const isListening = readAloud && hasVoice;
-  const voiceError = useReadAloud(
-    isListening,
-    live.segments,
+  const voiceError = useReadAloud({
+    enabled: isListening,
+    paused: micOn, // Or the microphone would pick up the voice.
+    segments: live.segments,
     language,
-    hasDeviceVoice ? null : sessionCode
+    deviceVoice: hasDeviceVoice,
+    serverSession: config?.voices.includes(language) ? sessionCode : null,
+  });
+
+  // The host can hand this listener the microphone. They speak the language they selected.
+  const [micError, setMicError] = useState<string | null>(null);
+  const engine = useEngine(config, "auto", language);
+  const handleMicError = useCallback(
+    (message: string) => {
+      setMicError(message);
+      pauseSpeaking();
+    },
+    [pauseSpeaking]
   );
+  useRecognizer(
+    micOn,
+    engine?.id,
+    config?.languages.find((l) => l.code === language),
+    { sendInterim, sendFinal, onError: handleMicError }
+  );
+
+  useEndedRedirect(session?.status, sessionCode);
 
   // Hosts who open their own share link belong on the host page.
   useEffect(() => {
@@ -52,14 +79,38 @@ function SessionListenerContent() {
   const languageName = (code: string) =>
     config.languages.find((l) => l.code === code)?.label ?? code;
   const ended = session.status === "ended";
-  const speaking = session.status === "live" && session.hostOnline && live.connected;
+  const { guest } = session;
+  const hasMic = guest?.id === user.id;
+  const originalLanguage = guest?.language ?? session.spokenLanguage;
+  const speaking =
+    session.status === "live" && (guest !== null || session.hostOnline) && live.connected;
+  const notice =
+    micError ??
+    (live.replaced
+      ? "Your microphone is now used in another tab. Turn it on to use it here."
+      : hasMic && !engine
+        ? `This browser can't recognise ${languageName(language)} speech. Choose another language to speak.`
+        : hasMic && !micOn
+          ? "The host gave you the microphone. Turn it on to speak."
+          : null);
+
+  const toggleMic = async () => {
+    if (micOn) return pauseSpeaking();
+    setMicError(await startSpeaking(language));
+  };
+
+  const changeLanguage = (next: string) => {
+    setMicError(null);
+    updateSettings({ listenerLanguage: next });
+    if (micOn) void startSpeaking(next).then(setMicError);
+  };
   const statusLabel = ended
     ? "Session ended"
     : !live.connected
       ? "Reconnecting…"
       : session.status === "waiting"
         ? "Waiting for the host to start"
-        : session.hostOnline
+        : speaking
           ? "Live"
           : "The host lost connection";
   const segments = ended ? live.segments : live.segments.slice(-VISIBLE_SEGMENTS);
@@ -101,7 +152,7 @@ function SessionListenerContent() {
               <select
                 id="listener-language"
                 value={language}
-                onChange={(e) => updateSettings({ listenerLanguage: e.target.value })}
+                onChange={(e) => changeLanguage(e.target.value)}
                 className="rounded-full border border-outline-variant bg-surface-container-low px-4 py-1.5 font-body text-label-lg text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-tint"
               >
                 {config.languages.map((lang) => (
@@ -143,6 +194,39 @@ function SessionListenerContent() {
               </span>
             </button>
 
+            {hasMic ? (
+              <>
+                <button
+                  id="btn-mic"
+                  type="button"
+                  aria-pressed={micOn}
+                  onClick={toggleMic}
+                  disabled={!engine || !live.connected}
+                  className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 disabled:opacity-50 transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
+                    micOn
+                      ? "bg-primary-container text-on-primary-container hover:bg-primary"
+                      : "bg-primary-tint text-on-primary-tint hover:bg-secondary-container"
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    {micOn ? "mic" : "mic_off"}
+                  </span>
+                  <span className="font-body text-label-lg">{micOn ? "Mic on" : "Mic off"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pauseSpeaking();
+                    void request("speaker:done");
+                  }}
+                  disabled={!live.connected}
+                  title="Give the microphone back to the host"
+                  className="inline-flex items-center rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 font-body text-label-lg text-on-surface disabled:opacity-50 transition-colors duration-state-change hover:bg-surface-container-low focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
+                >
+                  Done speaking
+                </button>
+              </>
+            ) : (
             <button
               id="btn-raise-hand"
               type="button"
@@ -165,6 +249,7 @@ function SessionListenerContent() {
                 {handRaised ? "Hand raised" : "Raise hand"}
               </span>
             </button>
+            )}
 
             <button
               id="btn-stop"
@@ -182,6 +267,7 @@ function SessionListenerContent() {
               <span className="font-body text-label-lg">Leave</span>
             </button>
           </div>
+          {notice && <Notice>{notice}</Notice>}
           {voiceError && <Notice>{voiceError}</Notice>}
         </section>
 
@@ -194,7 +280,7 @@ function SessionListenerContent() {
           <div className="flex w-full items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="font-body text-label-lg text-on-surface">
-                Speaker: {session.ownerName}
+                Speaker: {hasMic ? `${guest.name} (you)` : (guest?.name ?? session.ownerName)}
               </span>
             </div>
             <span
@@ -232,7 +318,7 @@ function SessionListenerContent() {
                     </h2>
                   </div>
                   <span className="rounded-full bg-surface-container-low px-3 py-1 font-body text-label-sm text-on-surface-variant">
-                    Original · {languageName(session.spokenLanguage)}
+                    Original · {languageName(originalLanguage)}
                   </span>
                 </header>
                 {segments.map((segment, index) => (
@@ -242,11 +328,16 @@ function SessionListenerContent() {
                     lang={segment.language}
                     className={captionClass(index === segments.length - 1 && !live.interim)}
                   >
+                    {segment.speaker !== (segments[index - 1]?.speaker ?? session.ownerName) && (
+                      <span className="block font-body text-label-sm text-primary">
+                        {segment.speaker}
+                      </span>
+                    )}
                     {segment.text}
                   </p>
                 ))}
                 {live.interim && (
-                  <p dir="auto" lang={session.spokenLanguage} className={captionClass(true)}>
+                  <p dir="auto" lang={originalLanguage} className={captionClass(true)}>
                     {live.interim}
                   </p>
                 )}

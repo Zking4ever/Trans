@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { LOGIN_COOKIE, requireUser } from "../auth/routes.js";
+import { perPerson, requireUser } from "../auth/routes.js";
 import type { UserStore } from "../auth/users.js";
 import { type Config, joinUrl } from "../config.js";
 import { AppError } from "../errors.js";
@@ -71,16 +71,7 @@ export function registerSessionRoutes(
   /** A caption read aloud. Takes a caption, never free text, because clips cost money. */
   app.get<{ Params: { code: string; segmentId: string }; Querystring: { language?: string } }>(
     "/api/sessions/:code/captions/:segmentId/speech",
-    {
-      config: {
-        rateLimit: {
-          max: 60,
-          timeWindow: "1 minute",
-          // Per person: a whole room often shares one internet address.
-          keyGenerator: (request) => request.cookies[LOGIN_COOKIE] ?? request.ip,
-        },
-      },
-    },
+    { config: perPerson(60) },
     async (request, reply) => {
       const user = requireUser(request, users);
       const session = find(request.params.code);

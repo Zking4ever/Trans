@@ -17,6 +17,7 @@ export interface Session {
 
 export interface Segment {
   id: number;
+  speaker: string;
   language: string;
   text: string;
   createdAt: number;
@@ -110,23 +111,32 @@ export class SessionStore {
     );
   }
 
-  addSegment(sessionId: string, language: string, text: string, rawText: string): Segment {
+  addSegment(
+    sessionId: string,
+    speaker: { userId: string; name: string },
+    language: string,
+    text: string,
+    rawText: string
+  ): Segment {
     const createdAt = Date.now();
     const { lastInsertRowid } = this.db
       .prepare(
-        `INSERT INTO segments (session_id, language, text, raw_text, created_at)
-         VALUES (?, ?, ?, ?, ?)`
+        `INSERT INTO segments (session_id, speaker_id, language, text, raw_text, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
       )
-      .run(sessionId, language, text, rawText, createdAt);
-    return { id: Number(lastInsertRowid), language, text, createdAt };
+      .run(sessionId, speaker.userId, language, text, rawText, createdAt);
+    return { id: Number(lastInsertRowid), speaker: speaker.name, language, text, createdAt };
   }
 
   /** The latest segments, oldest first, with their translation into `language` if there is one. */
   recentSegments(sessionId: string, language: string, limit = 50): TranslatedSegment[] {
     const rows = this.db
       .prepare(
-        `SELECT g.id, g.language, g.text, g.created_at AS createdAt, t.text AS translation
+        `SELECT g.id, u.name AS speaker, g.language, g.text, g.created_at AS createdAt,
+                t.text AS translation
          FROM segments g
+         JOIN sessions s ON s.id = g.session_id
+         JOIN users u ON u.id = COALESCE(g.speaker_id, s.owner_id)
          LEFT JOIN translations t ON t.segment_id = g.id AND t.language = ?
          WHERE g.session_id = ? ORDER BY g.id DESC LIMIT ?`
       )

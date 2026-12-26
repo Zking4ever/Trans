@@ -69,6 +69,8 @@ const MIGRATIONS = [
     PRIMARY KEY (segment_id, language)
   );
   `,
+  // Who said it. Empty for captions from before listeners could speak: the host.
+  "ALTER TABLE segments ADD COLUMN speaker_id TEXT REFERENCES users(id) ON DELETE SET NULL",
 ];
 
 export function openDb(path: string): Db {

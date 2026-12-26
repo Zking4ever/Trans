@@ -27,7 +27,10 @@ export function createProviders(config: Config): TranslationProvider[] {
         : null,
     mymemory: () => myMemoryTranslate(),
   };
-  return config.TRANSLATION_PROVIDERS.flatMap((id) => {
+  // The key alone is enough: no other provider here covers Sidama without its own key.
+  const order = new Set(config.TRANSLATION_PROVIDERS);
+  const ids = config.ADDIS_API_KEY && !order.has("addis") ? ["addis", ...order] : [...order];
+  return ids.flatMap((id) => {
     const factory = factories[id];
     if (!factory) throw new Error(`Unknown translation provider: ${id}`);
     return factory() ?? [];

@@ -102,7 +102,7 @@ it("keeps one active microphone per session", async () => {
   await first.emitWithAck("session:join", { code, language: "en" });
   await second.emitWithAck("session:join", { code, language: "en" });
   await first.emitWithAck("host:start");
-  const replaced = next(first, "host:replaced");
+  const replaced = next(first, "mic:replaced");
   await second.emitWithAck("host:start");
   await replaced;
   expect((await first.emitWithAck("speech:final", { text: "hi" })).code).toBe("not_speaking");
@@ -199,4 +199,81 @@ it("voices a caption once for everyone in the session, and for nobody else", asy
   expect((await listen(guests[0]!.cookie, "om")).statusCode).toBe(501);
   expect((await listen(guests[0]!.cookie, "am", 9999)).statusCode).toBe(404);
   expect((await listen(guests[0]!.cookie, "am", -1)).statusCode).toBe(400);
+});
+
+interface State {
+  status: string;
+  turn: number;
+  guest: { name: string; language: string; micOn: boolean } | null;
+}
+
+async function startWithGuests() {
+  server = await startApp({ translationProviders: [fake("only")] });
+  const users = { host: server.signIn("host"), sara: server.signIn("sara"), tola: server.signIn("tola") };
+  const code = await createSession(users.host.cookie);
+  const host = server.connect(users.host.cookie);
+  const sara = server.connect(users.sara.cookie);
+  const tola = server.connect(users.tola.cookie);
+  await host.emitWithAck("session:join", { code, language: "en" });
+  await sara.emitWithAck("session:join", { code, language: "am" });
+  await tola.emitWithAck("session:join", { code, language: "om" });
+  return { users, code, host, sara, tola };
+}
+
+it("lets the host hand the microphone to a listener and take it back", async () => {
+  const { users, host, sara, tola } = await startWithGuests();
+  const give = (userId: string) => host.emitWithAck("host:give-mic", { userId });
+  expect((await give(users.sara.id)).code).toBe("no_hand");
+  await sara.emitWithAck("listener:hand", { raised: true });
+  expect((await give(users.sara.id)).code).toBe("not_live");
+  await host.emitWithAck("host:start");
+  expect((await sara.emitWithAck("speaker:start", { language: "am" })).code).toBe("no_mic");
+
+  const given = next<State>(tola, "session:state", (s) => s.guest !== null);
+  expect((await give(users.sara.id)).ok).toBe(true);
+  expect((await given).guest).toMatchObject({ name: "sara", language: "am", micOn: false });
+
+  // The host's last words still count, but the host cannot go on speaking.
+  expect((await host.emitWithAck("speech:final", { text: "over to you" })).ok).toBe(true);
+  expect((await host.emitWithAck("speech:interim", { text: "and" })).code).toBe("not_speaking");
+  expect((await host.emitWithAck("host:start")).code).toBe("guest_speaking");
+  expect((await tola.emitWithAck("speaker:start", { language: "om" })).code).toBe("no_mic");
+
+  expect((await sara.emitWithAck("speaker:start", { language: "am" })).data.guest.micOn).toBe(true);
+  const said = next<{ speaker: string; language: string }>(tola, "transcript:segment");
+  const forTola = next<{ text: string }>(tola, "transcript:translation");
+  const forHost = next<{ text: string }>(host, "transcript:translation");
+  await sara.emitWithAck("speech:final", { text: "ሰላም" });
+  expect(await said).toMatchObject({ speaker: "sara", language: "am" });
+  expect((await forTola).text).toBe("[om] ሰላም");
+  expect((await forHost).text).toBe("[en] ሰላም");
+
+  const back = next<State>(sara, "session:state", (s) => s.guest === null);
+  await host.emitWithAck("host:take-mic");
+  await back;
+  expect((await sara.emitWithAck("speech:interim", { text: "more" })).code).toBe("not_speaking");
+  expect((await host.emitWithAck("host:start")).ok).toBe(true);
+});
+
+it("gives the microphone to one listener at a time", async () => {
+  const { users, code, host, sara, tola } = await startWithGuests();
+  await host.emitWithAck("host:start");
+  await sara.emitWithAck("listener:hand", { raised: true });
+  await tola.emitWithAck("listener:hand", { raised: true });
+  await host.emitWithAck("host:give-mic", { userId: users.sara.id });
+  await sara.emitWithAck("speaker:start", { language: "am" });
+  const swapped = next<State>(host, "session:state", (s) => s.guest?.name === "tola");
+  await host.emitWithAck("host:give-mic", { userId: users.tola.id });
+  await swapped;
+  expect((await sara.emitWithAck("speaker:start", { language: "am" })).code).toBe("no_mic");
+
+  // A dropped connection does not lose the turn.
+  tola.disconnect();
+  const again = server.connect(users.tola.cookie);
+  const joined = await again.emitWithAck("session:join", { code, language: "om" });
+  expect(joined.data.state.guest.name).toBe("tola");
+  expect((await again.emitWithAck("speaker:start", { language: "om" })).ok).toBe(true);
+  const done = next<State>(host, "session:state", (s) => s.guest === null);
+  await again.emitWithAck("speaker:done");
+  await done;
 });

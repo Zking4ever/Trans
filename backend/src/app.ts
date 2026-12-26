@@ -6,7 +6,7 @@ import { Server } from "socket.io";
 import { z, ZodError } from "zod";
 import { createServerEngines, listEngines, type ServerEngines } from "./asr/engines.js";
 import { createGoogleSignIn, type GoogleSignIn } from "./auth/google.js";
-import { LOGIN_COOKIE, registerAuthRoutes, requireUser } from "./auth/routes.js";
+import { LOGIN_COOKIE, perPerson, registerAuthRoutes, requireUser } from "./auth/routes.js";
 import { UserStore } from "./auth/users.js";
 import type { Config } from "./config.js";
 import { openDb } from "./db.js";
@@ -111,7 +111,7 @@ export async function buildApp(
   );
   app.post<{ Querystring: { engine?: string; language?: string } }>(
     "/api/speech/transcribe",
-    { bodyLimit: 5 * 1024 * 1024, config: { rateLimit: { max: 60, timeWindow: "1 minute" } } },
+    { bodyLimit: 5 * 1024 * 1024, config: perPerson(60) },
     async (request) => {
       requireUser(request, users);
       const code = language.parse(request.query.language);

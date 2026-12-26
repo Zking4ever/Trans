@@ -16,14 +16,30 @@ interface Listener {
   tabs: Map<string, string>;
 }
 
+/** Someone whose speech becomes the captions: the host, or a listener given the microphone. */
+interface Speaker {
+  userId: string;
+  name: string;
+  language: string;
+  /** The one tab whose microphone is used; a second one would double the text. */
+  tab: string | null;
+  micOn: boolean;
+  cleaner: TranscriptCleaner;
+}
+
 /** State that only matters while people are connected. */
 interface LiveSession {
   session: Session;
   hostTabs: Set<string>;
-  /** The one host tab whose microphone is used; a second one would double the text. */
-  speakingTab: string | null;
+  host: Speaker;
+  /** The listener who has the microphone. The host is silent until it comes back. */
+  guest: Speaker | null;
+  /** Changes whenever the microphone changes hands, so nobody's mic stays on by accident. */
+  turn: number;
+  /** Who spoke before this turn. Their last words may still be on the way. */
+  previous: { speaker: Speaker; until: number } | null;
+  guestTimer: NodeJS.Timeout | null;
   listeners: Map<string, Listener>;
-  cleaner: TranscriptCleaner;
   /** What was said last, given to the translator as context. */
   context: Segment[];
   endTimer: NodeJS.Timeout | null;
@@ -37,6 +53,9 @@ interface Connection {
 const CONTEXT_SEGMENTS = 2;
 const BACKFILL_SEGMENTS = 5;
 const MAX_EVENTS_PER_SECOND = 30;
+const LAST_WORDS_MS = 8000;
+/** A listener who loses the connection keeps the microphone this long. */
+const GUEST_GRACE_MS = 15_000;
 
 const language = z.string().refine(isLanguage, "Unknown language");
 const speech = z.object({ text: z.string().max(4000) });
@@ -45,7 +64,7 @@ const schemas = {
   empty: z.unknown(),
   language: z.object({ language }),
   hand: z.object({ raised: z.boolean() }),
-  lowerHand: z.object({ userId: z.string() }),
+  person: z.object({ userId: z.string() }),
   settings: z.object({ spokenLanguage: language, asrMethod: z.string().max(32) }),
   speech,
 };
@@ -70,7 +89,10 @@ export class SessionHub {
   }
 
   close(): void {
-    for (const live of this.live.values()) if (live.endTimer) clearTimeout(live.endTimer);
+    for (const live of this.live.values()) {
+      if (live.endTimer) clearTimeout(live.endTimer);
+      if (live.guestTimer) clearTimeout(live.guestTimer);
+    }
   }
 
   connect(socket: Socket, user: User): void {
@@ -136,10 +158,62 @@ export class SessionHub {
 
     on("listener:hand", schemas.hand, ({ raised }) => {
       const { live, entry } = listener();
+      if (raised && live.guest?.userId === user.id) return; // Already has the microphone.
       this.setHand(live, entry, raised);
     });
 
-    on("host:lower-hand", schemas.lowerHand, ({ userId }) => {
+    on("host:give-mic", schemas.person, ({ userId }) => {
+      const live = host();
+      const entry = live.listeners.get(userId);
+      if (!entry?.handRaised) {
+        throw new AppError(409, "no_hand", "This person is no longer asking to speak.");
+      }
+      if (live.session.status !== "live") {
+        throw new AppError(409, "not_live", "Start the session before you give someone the mic.");
+      }
+      this.setHand(live, entry, false);
+      this.setGuest(live, {
+        userId,
+        name: entry.user.name,
+        language: [...entry.tabs.values()].at(-1)!,
+        tab: null,
+        micOn: false,
+        cleaner: new TranscriptCleaner(),
+      });
+    });
+
+    on("host:take-mic", schemas.empty, () => {
+      const live = host();
+      if (live.guest) this.setGuest(live, null);
+    });
+
+    const guest = () => {
+      const { live } = listener();
+      if (live.guest?.userId !== user.id) {
+        throw new AppError(409, "no_mic", "You do not have the microphone right now.");
+      }
+      return { live, speaker: live.guest };
+    };
+
+    on("speaker:start", schemas.language, (input) => {
+      const { live, speaker } = guest();
+      this.claimMic(speaker, socket.id);
+      if (speaker.language !== input.language) speaker.cleaner.reset();
+      speaker.language = input.language;
+      this.announceState(live);
+      return this.describe(live);
+    });
+
+    on("speaker:pause", schemas.empty, () => {
+      const { live, speaker } = guest();
+      if (speaker.tab !== socket.id) return;
+      speaker.micOn = false;
+      this.announceState(live);
+    });
+
+    on("speaker:done", schemas.empty, () => this.setGuest(guest().live, null));
+
+    on("host:lower-hand", schemas.person, ({ userId }) => {
       const live = host();
       const entry = live.listeners.get(userId);
       if (entry) this.setHand(live, entry, false);
@@ -147,10 +221,10 @@ export class SessionHub {
 
     on("host:start", schemas.empty, () => {
       const live = host();
-      if (live.speakingTab && live.speakingTab !== socket.id) {
-        this.io.to(live.speakingTab).emit("host:replaced");
+      if (live.guest) {
+        throw new AppError(409, "guest_speaking", `${live.guest.name} has the microphone.`);
       }
-      live.speakingTab = socket.id;
+      this.claimMic(live.host, socket.id);
       if (live.session.status !== "live") {
         this.sessions.start(live.session);
         this.announceState(live);
@@ -161,8 +235,8 @@ export class SessionHub {
     on("host:settings", schemas.settings, ({ spokenLanguage, asrMethod }) => {
       const live = host();
       if (spokenLanguage !== live.session.spokenLanguage) {
-        live.cleaner.reset();
-        live.context = [];
+        live.host.cleaner.reset();
+        live.host.language = spokenLanguage;
       }
       this.sessions.updateSettings(live.session, spokenLanguage, asrMethod);
       this.announceState(live);
@@ -170,22 +244,30 @@ export class SessionHub {
 
     on("host:end", schemas.empty, () => this.end(host()));
 
-    const speaking = () => {
-      const live = host();
-      if (live.session.status !== "live" || live.speakingTab !== socket.id) {
-        throw new AppError(409, "not_speaking", "This tab is not the active microphone.");
+    const speaking = (lastWords: boolean) => {
+      const live = this.connections.get(socket.id)?.live;
+      if (live?.session.status === "live") {
+        const current = live.guest ?? live.host;
+        if (current.tab === socket.id) return { live, speaker: current };
+        const { previous } = live;
+        if (lastWords && previous?.speaker.tab === socket.id && Date.now() < previous.until) {
+          return { live, speaker: previous.speaker };
+        }
       }
-      return live;
+      throw new AppError(409, "not_speaking", "This tab is not the active microphone.");
     };
 
     on("speech:interim", schemas.speech, ({ text }) => {
-      const { session } = speaking();
+      const { live, speaker } = speaking(false);
       this.io
-        .to(room(session))
-        .volatile.emit("transcript:interim", { text: cleanText(text, session.spokenLanguage) });
+        .to(room(live.session))
+        .volatile.emit("transcript:interim", { text: cleanText(text, speaker.language) });
     });
 
-    on("speech:final", schemas.speech, ({ text }) => this.addSpeech(speaking(), text));
+    on("speech:final", schemas.speech, ({ text }) => {
+      const { live, speaker } = speaking(true);
+      this.addSpeech(live, speaker, text);
+    });
 
     socket.on("disconnect", () => this.leave(socket, user));
   }
@@ -196,9 +278,19 @@ export class SessionHub {
       live = {
         session,
         hostTabs: new Set(),
-        speakingTab: null,
+        host: {
+          userId: session.ownerId,
+          name: session.ownerName,
+          language: session.spokenLanguage,
+          tab: null,
+          micOn: false,
+          cleaner: new TranscriptCleaner(),
+        },
+        guest: null,
+        turn: 0,
+        previous: null,
+        guestTimer: null,
         listeners: new Map(),
-        cleaner: new TranscriptCleaner(),
         context: [],
         endTimer: null,
       };
@@ -221,7 +313,7 @@ export class SessionHub {
       }
       return {
         role: isHost ? "owner" : "listener",
-        state: this.describeSession(session, false),
+        state: this.describeSession(session),
         segments: this.sessions.recentSegments(session.id, input.language),
       };
     }
@@ -244,6 +336,7 @@ export class SessionHub {
         live.listeners.set(user.id, entry);
       }
       entry.tabs.set(socket.id, input.language);
+      if (live.guest?.userId === user.id && live.guestTimer) clearTimeout(live.guestTimer);
       socket.join(languageRoom(session, input.language));
       this.sessions.recordParticipant(session.id, user.id, input.language);
       this.announceListeners(live);
@@ -270,7 +363,7 @@ export class SessionHub {
 
     if (isHost) {
       live.hostTabs.delete(socket.id);
-      if (live.speakingTab === socket.id) live.speakingTab = null;
+      if (live.host.tab === socket.id) this.releaseMic(live.host);
       if (live.hostTabs.size === 0 && live.session.status === "live") {
         this.scheduleEnd(live);
         this.announceState(live);
@@ -279,6 +372,18 @@ export class SessionHub {
       const entry = live.listeners.get(user.id);
       entry?.tabs.delete(socket.id);
       if (entry?.tabs.size === 0) live.listeners.delete(user.id);
+      const { guest } = live;
+      if (guest?.userId === user.id) {
+        if (guest.tab === socket.id) {
+          this.releaseMic(guest);
+          this.announceState(live);
+        }
+        if (!live.listeners.has(user.id)) {
+          if (live.guestTimer) clearTimeout(live.guestTimer);
+          live.guestTimer = setTimeout(() => this.setGuest(live, null), GUEST_GRACE_MS);
+          live.guestTimer.unref();
+        }
+      }
       this.announceListeners(live);
     }
 
@@ -294,6 +399,8 @@ export class SessionHub {
 
   private end(live: LiveSession): void {
     if (live.endTimer) clearTimeout(live.endTimer);
+    if (live.guestTimer) clearTimeout(live.guestTimer);
+    live.guest = null;
     this.sessions.end(live.session);
     this.announceState(live);
     this.live.delete(live.session.id);
@@ -309,20 +416,51 @@ export class SessionHub {
     this.announceListeners(live);
   }
 
-  private addSpeech(live: LiveSession, raw: string): void {
+  /** Hands the microphone to a listener, or back to the host with `null`. */
+  private setGuest(live: LiveSession, guest: Speaker | null): void {
+    if (live.session.status !== "live") return;
+    if (live.guestTimer) clearTimeout(live.guestTimer);
+    live.guestTimer = null;
+    // Copied, because the host's own entry is cleared for the next turn.
+    live.previous = {
+      speaker: { ...(live.guest ?? live.host) },
+      until: Date.now() + LAST_WORDS_MS,
+    };
+    if (!live.guest) this.releaseMic(live.host);
+    live.guest = guest;
+    live.turn = Math.max(Date.now(), live.turn + 1);
+    this.announceState(live);
+    this.io.to(room(live.session)).emit("transcript:interim", { text: "" });
+  }
+
+  private claimMic(speaker: Speaker, tab: string): void {
+    if (speaker.tab && speaker.tab !== tab) this.io.to(speaker.tab).emit("mic:replaced");
+    speaker.tab = tab;
+    speaker.micOn = true;
+  }
+
+  private releaseMic(speaker: Speaker): void {
+    speaker.tab = null;
+    speaker.micOn = false;
+  }
+
+  private addSpeech(live: LiveSession, speaker: Speaker, raw: string): void {
     const { session } = live;
-    const text = live.cleaner.push(raw, session.spokenLanguage);
+    const text = speaker.cleaner.push(raw, speaker.language);
     if (!text) {
       this.io.to(room(session)).emit("transcript:interim", { text: "" });
       return;
     }
-    const segment = this.sessions.addSegment(session.id, session.spokenLanguage, text, raw);
+    const segment = this.sessions.addSegment(session.id, speaker, speaker.language, text, raw);
     this.io.to(room(session)).emit("transcript:segment", segment);
 
-    const context = live.context.map((item) => item.text);
+    const context = live.context
+      .filter((item) => item.language === segment.language)
+      .map((item) => item.text);
     live.context = [...live.context, segment].slice(-CONTEXT_SEGMENTS);
 
     const targets = new Set([...live.listeners.values()].flatMap((entry) => [...entry.tabs.values()]));
+    targets.add(session.spokenLanguage); // The host reads what a listener says.
     for (const target of targets) void this.translate(session, segment, target, context);
   }
 
@@ -342,8 +480,8 @@ export class SessionHub {
       this.log.warn({ segment: segment.id, target, reason: String(error) }, "Caption not translated");
     }
     // `null` tells listeners the translation failed, so they are not left waiting.
-    this.io
-      .to(languageRoom(session, target))
+    const readers = this.io.to(languageRoom(session, target));
+    (target === session.spokenLanguage ? readers.to(hostRoom(session)) : readers)
       .emit("transcript:translation", { segmentId: segment.id, language: target, text });
   }
 
@@ -356,7 +494,8 @@ export class SessionHub {
     return segments;
   }
 
-  private describeSession(session: Session, hostOnline: boolean) {
+  private describeSession(session: Session, live?: LiveSession) {
+    const guest = live?.guest;
     const { code, ownerName, status, spokenLanguage, asrMethod, startedAt, endedAt } = session;
     return {
       code,
@@ -367,12 +506,17 @@ export class SessionHub {
       asrMethod,
       startedAt,
       endedAt,
-      hostOnline,
+      hostOnline: Boolean(live?.hostTabs.size),
+      turn: live?.turn ?? 0,
+      /** The listener who has the microphone, if any. */
+      guest: guest
+        ? { id: guest.userId, name: guest.name, language: guest.language, micOn: guest.micOn }
+        : null,
     };
   }
 
   private describe(live: LiveSession) {
-    return this.describeSession(live.session, live.hostTabs.size > 0);
+    return this.describeSession(live.session, live);
   }
 
   private describeListeners(live: LiveSession) {

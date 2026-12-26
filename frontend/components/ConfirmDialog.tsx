@@ -1,0 +1,62 @@
+"use client";
+
+import { useEffect, useRef } from "react";
+
+interface ConfirmDialogProps {
+  title: string;
+  message: string;
+  confirmLabel: string;
+  busy?: boolean;
+  onConfirm(): void;
+  onCancel(): void;
+}
+
+/** Render it to open it. Escape and Cancel both close it. */
+export function ConfirmDialog(props: ConfirmDialogProps) {
+  const { title, message, confirmLabel, busy = false, onConfirm, onCancel } = props;
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useEffect(() => {
+    const element = dialog.current;
+    element?.showModal();
+    return () => element?.close();
+  }, []);
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-labelledby="confirm-title"
+      aria-describedby="confirm-message"
+      onCancel={(event) => {
+        event.preventDefault();
+        onCancel();
+      }}
+      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl bg-surface-container-lowest p-6 text-on-surface shadow-md backdrop:bg-black/40"
+    >
+      <h2 id="confirm-title" className="font-headline text-headline-md">
+        {title}
+      </h2>
+      <p id="confirm-message" className="mt-2 font-body text-body-md text-on-surface-variant">
+        {message}
+      </p>
+      <div className="mt-6 flex justify-end gap-3">
+        <button
+          type="button"
+          autoFocus
+          onClick={onCancel}
+          className="rounded-full border border-outline-variant px-5 py-2.5 font-body text-label-lg transition-colors duration-state-change hover:bg-surface-container-low cursor-pointer"
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={busy}
+          className="rounded-full bg-error px-5 py-2.5 font-body text-label-lg text-on-error transition-opacity duration-state-change hover:opacity-95 disabled:opacity-60 cursor-pointer"
+        >
+          {confirmLabel}
+        </button>
+      </div>
+    </dialog>
+  );
+}

@@ -1,7 +1,7 @@
 import type { NextConfig } from "next";
 
-const backendUrl =  "https://trans-2gr5.onrender.com";
-// const backendUrl =  "http://127.0.0.1:4000";
+// const backendUrl =  "https://trans-2gr5.onrender.com";
+const backendUrl =  "http://127.0.0.1:4000";
 
 const nextConfig: NextConfig = {
   // The API and its websocket share this site's address, so sign-in cookies and

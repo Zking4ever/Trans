@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
 import { API_BASE_URL } from "./api";
 
@@ -12,10 +12,15 @@ export interface SessionState {
   startedAt: number | null;
   endedAt: number | null;
   hostOnline: boolean;
+  /** Changes whenever the microphone changes hands. */
+  turn: number;
+  /** The listener who has the microphone. While set, the host is silent. */
+  guest: { id: string; name: string; language: string; micOn: boolean } | null;
 }
 
 export interface Segment {
   id: number;
+  speaker: string;
   language: string;
   text: string;
   createdAt: number;
@@ -36,10 +41,14 @@ interface State {
   role: "owner" | "listener" | null;
   session: SessionState | null;
   segments: Segment[];
+  /** The language the translations in `segments` are in. */
+  translatedTo: string | null;
   interim: string;
   listeners: Listener[];
   handRaised: boolean;
-  /** Another tab of the host took over the microphone. */
+  /** The turn this tab's microphone was switched on in. A new turn switches it off. */
+  micTurn: number | null;
+  /** Another tab of the same person took over the microphone. */
   replaced: boolean;
 }
 
@@ -56,7 +65,7 @@ type Reply<T> = { ok: true; data: T } | { ok: false; code: string; message: stri
 type Action =
   | Partial<State>
   | { addSegment: Omit<Segment, "translation"> }
-  | { translation: { segmentId: number; text: string | null } };
+  | { translation: { segmentId: number; language: string; text: string | null } };
 
 const MAX_SEGMENTS = 200;
 const INTERIM_MS = 150;
@@ -67,9 +76,11 @@ const INITIAL: State = {
   role: null,
   session: null,
   segments: [],
+  translatedTo: null,
   interim: "",
   listeners: [],
   handRaised: false,
+  micTurn: null,
   replaced: false,
 };
 
@@ -83,7 +94,9 @@ function reducer(state: State, action: Action): State {
     };
   }
   if ("translation" in action) {
-    const { segmentId, text } = action.translation;
+    const { segmentId, language, text } = action.translation;
+    // The host reads listeners' speech in the session's own language.
+    if (state.role === "owner" && language !== state.session?.spokenLanguage) return state;
     return {
       ...state,
       segments: state.segments.map((segment) =>
@@ -102,7 +115,9 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
   const socketRef = useRef<Socket | null>(null);
   const languageRef = useRef(language);
   const joinedRef = useRef(false);
-  const speakingRef = useRef(false);
+  const roleRef = useRef<State["role"]>(null);
+  /** How to switch this tab's microphone on again after a dropped connection. */
+  const speakingRef = useRef<{ event: string; payload: object; turn: number } | null>(null);
   /** Finished speech not yet confirmed by the server, so a dropped connection loses nothing. */
   const queueRef = useRef<string[]>([]);
   const sendingRef = useRef(false);
@@ -130,7 +145,9 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
   const switchLanguage = useCallback(
     async (next: string) => {
       const reply = await request<{ segments: Segment[] }>("listener:language", { language: next });
-      if (reply.ok && languageRef.current === next) dispatch({ segments: reply.data.segments });
+      if (reply.ok && languageRef.current === next) {
+        dispatch({ segments: reply.data.segments, translatedTo: next });
+      }
     },
     [request]
   );
@@ -151,10 +168,31 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
         if (reply.code !== "offline") dispatch({ error: reply.message });
         return;
       }
-      const { role, state: session, segments, listeners = [], handRaised = false } = reply.data;
-      if (speakingRef.current && session.status !== "ended") await request("host:start");
+      const { role, segments, listeners = [], handRaised = false } = reply.data;
+      let session = reply.data.state;
+      roleRef.current = role;
+      const speaking = speakingRef.current;
+      if (speaking) {
+        const again =
+          session.turn === speaking.turn && session.status === "live"
+            ? await request<SessionState>(speaking.event, speaking.payload)
+            : null;
+        if (again?.ok) session = again.data;
+        else speakingRef.current = null;
+      }
+      const micTurn = speakingRef.current?.turn ?? null;
       joinedRef.current = true;
-      dispatch({ connected: true, error: null, role, session, segments, listeners, handRaised });
+      dispatch({
+        connected: true,
+        error: null,
+        role,
+        session,
+        segments,
+        translatedTo: joinedWith,
+        listeners,
+        handRaised,
+        micTurn,
+      });
       void flush();
       if (languageRef.current !== joinedWith) void switchLanguage(languageRef.current);
     });
@@ -170,22 +208,28 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
     socket.on("listener:hand", ({ raised }: { raised: boolean }) =>
       dispatch({ handRaised: raised })
     );
-    socket.on("host:replaced", () => {
-      speakingRef.current = false;
-      dispatch({ replaced: true });
+    socket.on("mic:replaced", () => {
+      speakingRef.current = null;
+      dispatch({ replaced: true, micTurn: null });
     });
     socket.on("transcript:interim", ({ text }: { text: string }) => dispatch({ interim: text }));
     socket.on("transcript:segment", (segment: Segment) => dispatch({ addSegment: segment }));
     socket.on(
       "transcript:translation",
       (update: { segmentId: number; language: string; text: string | null }) => {
-        if (update.language === languageRef.current) dispatch({ translation: update });
+        if (roleRef.current === "owner" || update.language === languageRef.current) {
+          dispatch({ translation: update });
+        }
       }
     );
 
     return () => {
       joinedRef.current = false;
       socket.disconnect();
+      // Next.js keeps this state after leaving the page, and coming back must not
+      // switch the microphone on by itself.
+      speakingRef.current = null;
+      dispatch({ connected: false, interim: "", micTurn: null });
     };
   }, [code, enabled, request, flush, switchLanguage]);
 
@@ -196,17 +240,27 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
     if (joinedRef.current) void switchLanguage(language);
   }, [language, switchLanguage]);
 
-  const startSpeaking = useCallback(async () => {
-    const reply = await request("host:start");
-    if (!reply.ok) return reply.message;
-    speakingRef.current = true;
-    dispatch({ replaced: false });
-    return null;
-  }, [request]);
+  /** Switches the microphone on. Returns what went wrong, if anything. */
+  const startSpeaking = useCallback(
+    async (spokenLanguage: string) => {
+      const isHost = roleRef.current === "owner";
+      const event = isHost ? "host:start" : "speaker:start";
+      const payload = isHost ? {} : { language: spokenLanguage };
+      const reply = await request<SessionState>(event, payload);
+      if (!reply.ok) return reply.message;
+      const { turn } = reply.data;
+      speakingRef.current = { event, payload, turn };
+      dispatch({ session: reply.data, micTurn: turn, replaced: false });
+      return null;
+    },
+    [request]
+  );
 
   const pauseSpeaking = useCallback(() => {
-    speakingRef.current = false;
-  }, []);
+    if (speakingRef.current?.event === "speaker:start") void request("speaker:pause");
+    speakingRef.current = null;
+    dispatch({ micTurn: null });
+  }, [request]);
 
   const sendInterim = useCallback((text: string) => {
     const now = Date.now();
@@ -223,5 +277,20 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
     [flush]
   );
 
-  return { ...state, request, startSpeaking, pauseSpeaking, sendInterim, sendFinal };
+  const micOn =
+    state.micTurn !== null &&
+    state.micTurn === state.session?.turn &&
+    state.session.status === "live";
+
+  // Right after a language change, the old language's translations must not be shown or read.
+  const outdated = state.role === "listener" && state.translatedTo !== language;
+  const segments = useMemo(
+    () =>
+      outdated
+        ? state.segments.map((segment) => ({ ...segment, translation: null, translationFailed: false }))
+        : state.segments,
+    [outdated, state.segments]
+  );
+
+  return { ...state, segments, micOn, request, startSpeaking, pauseSpeaking, sendInterim, sendFinal };
 }

@@ -7,6 +7,15 @@ import { isLanguage } from "../languages.js";
 import type { GoogleSignIn } from "./google.js";
 import type { User, UserStore } from "./users.js";
 
+/** A rate limit per person, because a whole room can share one internet address. */
+export const perPerson = (max: number) => ({
+  rateLimit: {
+    max,
+    timeWindow: "1 minute",
+    keyGenerator: (request: FastifyRequest) => request.cookies[LOGIN_COOKIE] ?? request.ip,
+  },
+});
+
 export const LOGIN_COOKIE = "vox_login";
 const FLOW_COOKIE = "vox_oauth";
 
