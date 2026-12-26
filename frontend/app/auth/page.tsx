@@ -13,7 +13,7 @@ export default function AuthenticationPage() {
   return (
     <main className="min-h-screen flex flex-col items-center justify-center bg-surface px-6 py-12">
       {/* Centered Authentication Card */}
-      <article className="w-full max-w-md rounded-xl border border-outline-variant bg-surface-container-lowest p-10 shadow-sm flex flex-col items-center text-center gap-6">
+      <article className="w-full max-w-md  p-10  flex flex-col items-center text-center gap-6">
         {/* Centered Logo */}
         <div className="flex flex-col items-center gap-3">
           <VoxLogo href="/" size="lg" />
@@ -57,7 +57,7 @@ export default function AuthenticationPage() {
           <span className="font-body text-label-lg">Continue with Google</span>
         </button>
 
-        <div className="w-full border-t border-outline-variant pt-5 flex items-center justify-between text-on-surface-variant">
+        <div className="w-full border-t border-outline-variant mt-45 pt-2 flex items-center justify-between text-on-surface-variant">
           <span className="font-body text-label-sm">Google OAuth 2.0</span>
           <div className="flex items-center gap-4">
             <a

@@ -112,7 +112,7 @@ function SessionOwnerContent() {
         <div className="col-span-12 lg:col-span-8 flex flex-col justify-between gap-6">
           <section
             aria-label="Live transcription stage"
-            className="flex-1 rounded-xl border border-outline-variant bg-surface-container-lowest p-7 shadow-sm flex flex-col gap-6"
+            className="flex-1 p-7 flex flex-col gap-6"
           >
             {/* Waveform + Active ASR Header */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-outline-variant pb-5">
@@ -188,7 +188,7 @@ function SessionOwnerContent() {
         {/* Right-Hand Sidebar: Session Settings & Participant Management */}
         <aside
           aria-label="Session settings and participant management"
-          className="col-span-12 lg:col-span-4 rounded-xl border border-outline-variant bg-surface-container-lowest p-6 shadow-sm flex flex-col gap-6"
+          className="col-span-12 lg:col-span-4 rounded-xl p-6 flex flex-col gap-6"
         >
           {/* Session Settings Block */}
           <section className="flex flex-col gap-4 border-b border-outline-variant pb-5">

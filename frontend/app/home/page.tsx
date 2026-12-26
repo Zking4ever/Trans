@@ -125,14 +125,6 @@ export default function HomeControlCenterPage() {
                 help
               </span>
             </button>
-            <div
-              role="img"
-              aria-label="Account: Maya Kapoor"
-              title="Maya Kapoor"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary text-on-primary ring-2 ring-surface-container-lowest"
-            >
-              <span className="font-body text-label-sm">MK</span>
-            </div>
           </div>
         </div>
       </header>
@@ -172,38 +164,11 @@ export default function HomeControlCenterPage() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-end justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <h1 className="font-headline text-headline-lg text-on-surface">
-              Main Control Center
-            </h1>
-            <p className="font-body text-body-md text-on-surface-variant">
-              Configure your speech languages, choose a browser ASR method, and
-              test recognition accuracy before starting or joining a session.
-            </p>
-          </div>
-          <span
-            role="status"
-            className="inline-flex items-center gap-2 rounded-full bg-success-container px-3.5 py-1.5 text-on-success-container"
-          >
-            <span className="h-2 w-2 rounded-full bg-success" />
-            <span className="font-body text-label-sm">
-              Browser Mic Connected
-            </span>
-          </span>
-        </div>
-
         {/* Settings & ASR Test Grid */}
         <div className="grid grid-cols-12 gap-8 items-start">
           {/* Left 7 Columns: Settings (Languages & ASR Method) */}
-          <section className="col-span-12 lg:col-span-7 rounded-xl border border-outline-variant bg-surface-container-lowest p-7 shadow-sm flex flex-col gap-6">
+          <section className="col-span-12 lg:col-span-7 p-7 flex flex-col gap-6">
             <div className="flex items-center gap-3 border-b border-outline-variant pb-4">
-              <span
-                className="material-symbols-outlined text-[22px] text-primary"
-                aria-hidden="true"
-              >
-                settings
-              </span>
               <h2 className="font-headline text-headline-md text-on-surface">
                 Settings
               </h2>
@@ -318,7 +283,7 @@ export default function HomeControlCenterPage() {
           </section>
 
           {/* Right 5 Columns: Test Selected ASR Method */}
-          <section className="col-span-12 lg:col-span-5 rounded-xl border border-outline-variant bg-surface-container-lowest p-7 shadow-sm flex flex-col gap-5">
+          <section className="col-span-12 lg:col-span-5 p-7 flex flex-col gap-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-headline text-title-lg text-on-surface">
                 Test ASR Method
