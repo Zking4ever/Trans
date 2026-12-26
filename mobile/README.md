@@ -32,6 +32,9 @@ from this source the first time.
 The first build downloads a lot. Later ones are much quicker. The server address is built into the
 file, so export it again after changing `.env`.
 
+Windows limits how long a file path can be, so there the build keeps temporary files in
+`.gradle/redeemed` in your user folder. You can delete that folder to free space.
+
 ## Run it on a connected phone or emulator
 
 | Command | What it does |

@@ -10,15 +10,33 @@ const NDK = "28.2.13676358";
 const BUILD_TOOLS = "36.1.0";
 const GRADLE = "gradle-9.5.0-all.zip";
 
-// Windows allows 260 characters in a path. CMake shortens names beyond this number.
-const PATH_MAX = { type: "property", key: "expo.android.cmakeObjectPathMax", value: "220" };
+// Windows allows 260 characters in a path. CMake shortens names beyond this number, and
+// SHORT_FOLDER keeps its files out of the long paths inside node_modules.
+const PATH_MAX = { type: "property", key: "expo.android.cmakeObjectPathMax", value: "250" };
+
+const SHORT_FOLDER = `
+if (System.getProperty("os.name").startsWith("Windows")) {
+  subprojects { module ->
+    ["com.android.application", "com.android.library"].each { type ->
+      module.plugins.withId(type) {
+        module.android.externalNativeBuild.cmake.buildStagingDirectory =
+          new File(gradle.gradleUserHomeDir, "redeemed/\${module.name}")
+      }
+    }
+  }
+}
+
+`;
 
 const withVersions = (config) =>
   withProjectBuildGradle(config, (gradle) => {
     const plugin = 'apply plugin: "expo-root-project"';
     const versions = `ext.ndkVersion = "${NDK}"\next.buildToolsVersion = "${BUILD_TOOLS}"\n`;
     if (!gradle.modResults.contents.includes(versions)) {
-      gradle.modResults.contents = gradle.modResults.contents.replace(plugin, versions + plugin);
+      gradle.modResults.contents = gradle.modResults.contents.replace(
+        plugin,
+        () => versions + SHORT_FOLDER + plugin
+      );
     }
     return gradle;
   });

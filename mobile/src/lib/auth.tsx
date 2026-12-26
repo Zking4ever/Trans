@@ -59,6 +59,12 @@ interface Auth {
 const AuthContext = createContext<Auth | null>(null);
 export const useAuth = () => use(AuthContext)!;
 
+/**
+ * The sign-in being finished. Android delivers the link that opens the app twice,
+ * and its code works only once, so both deliveries share one attempt.
+ */
+let finishing: { link: string; result: Promise<string | null> } | null = null;
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [signedIn, setSignedIn] = useState(() => loginToken() !== null);
   const saved = userStore.use();
@@ -85,9 +91,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     loadUser().catch(() => {});
   }, [forget, loadUser]);
 
-  const finishSignIn = useCallback<Auth["finishSignIn"]>(
+  const exchange = useCallback<Auth["finishSignIn"]>(
     async ({ code, error }) => {
-      // Android delivers the link twice, so whoever takes the verifier first finishes.
       const verifier = await SecureStore.getItemAsync(VERIFIER_KEY);
       if (!verifier) return null;
       await SecureStore.deleteItemAsync(VERIFIER_KEY);
@@ -108,7 +113,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [forget, loadUser]
   );
 
+  const finishSignIn = useCallback<Auth["finishSignIn"]>(
+    (params) => {
+      const link = params.code ?? params.error ?? "";
+      if (finishing?.link !== link) finishing = { link, result: exchange(params) };
+      return finishing.result;
+    },
+    [exchange]
+  );
+
   const signIn = useCallback(async () => {
+    finishing = null;
     const verifier = Crypto.randomUUID() + Crypto.randomUUID();
     await SecureStore.setItemAsync(VERIFIER_KEY, verifier);
     const challenge = toBase64Url(
