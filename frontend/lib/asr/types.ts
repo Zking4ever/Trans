@@ -1,0 +1,25 @@
+import type { Language } from "../api";
+
+export interface RecognizerOptions {
+  language: Language;
+  /** Words heard so far that may still change. */
+  onInterim(text: string): void;
+  /** A finished piece of speech. */
+  onFinal(text: string): void;
+  /** Recognition has stopped and will not restart by itself. */
+  onError(message: string): void;
+}
+
+export interface Recognizer {
+  /** Stops listening. Resolves once the last words have been delivered. */
+  stop(): Promise<void>;
+}
+
+/**
+ * One way of turning speech into text. To add an engine, implement this,
+ * register it in ./index.ts and list it in backend/src/asr/engines.ts.
+ */
+export interface AsrAdapter {
+  isSupported(): boolean;
+  start(options: RecognizerOptions): Recognizer;
+}

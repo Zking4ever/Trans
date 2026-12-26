@@ -60,7 +60,7 @@ export default function LandingPage() {
                 </h2>
               </div>
               <p className="font-body text-body-md text-on-surface-variant">
-                Switch between Whisper WebGPU, Web Speech API, and Vosk WASM and benchmark latency before you host.
+                Speak straight into your browser, and test your microphone and recognition before you host.
               </p>
             </div>
 
@@ -74,7 +74,7 @@ export default function LandingPage() {
                 </h2>
               </div>
               <p className="font-body text-body-md text-on-surface-variant">
-                Every participant selects their preferred target language independently while seeing the original transcript.
+                Every listener picks their own language, including Amharic, Afaan Oromo and Sidama, next to the original transcript.
               </p>
             </div>
 
@@ -88,7 +88,7 @@ export default function LandingPage() {
                 </h2>
               </div>
               <p className="font-body text-body-md text-on-surface-variant">
-                Share a short room code, raise hands to ask questions, and manage active listeners from one clean workspace.
+                Share a link, a short code or a QR code, and see who is listening and who has raised a hand.
               </p>
             </div>
           </div>

@@ -47,7 +47,7 @@
   --font-display: "Red Hat Text", sans-serif;
   --font-headline: "Red Hat Text", sans-serif;
   --font-title: "Radio Canada Big", sans-serif;
-  --font-body: "Radio Canada Big", sans-serif;
+  --font-body: "Radio Canada Big", "Noto Sans Ethiopic", sans-serif;
   --font-label: "Radio Canada Big", sans-serif;
   --font-mono: "Fira Code", monospace;
 

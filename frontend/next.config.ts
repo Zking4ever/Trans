@@ -1,7 +1,22 @@
 import type { NextConfig } from "next";
 
+const backendUrl = process.env.BACKEND_URL ?? "http://127.0.0.1:4000";
+
 const nextConfig: NextConfig = {
-  /* config options here */
+  // The API and its websocket share this site's address, so sign-in cookies and
+  // share links work the same on localhost, behind a tunnel and in production.
+  async rewrites() {
+    return [{ source: "/api/:path*", destination: `${backendUrl}/api/:path*` }];
+  },
+  async redirects() {
+    return [
+      {
+        source: "/join/:code",
+        destination: "/session/listener?code=:code",
+        permanent: false,
+      },
+    ];
+  },
   experimental: {
     agentFeedback: true,
   },

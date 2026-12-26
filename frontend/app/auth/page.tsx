@@ -1,13 +1,40 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { Suspense, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import { VoxLogo } from "@/components/VoxLogo";
+import { StatusScreen } from "@/components/StatusScreen";
+import { api } from "@/lib/api";
 
-export default function AuthenticationPage() {
+const ERRORS: Record<string, string> = {
+  cancelled: "Sign-in was cancelled. Try again when you are ready.",
+  expired: "That sign-in took too long. Please try again.",
+  failed: "Google sign-in did not work. Please try again.",
+  not_configured: "Google sign-in is not set up on this server yet.",
+};
+
+/** Only paths on this site; anything else goes to the home page. */
+function readNext(value: string | null): string {
+  return value && /^\/(?![\/\\])/.test(value) ? value : "/home";
+}
+
+function SignIn() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const next = readNext(searchParams.get("next"));
+  const error = searchParams.get("error");
+  const joining = next.startsWith("/session/listener");
+
+  // Someone already signed in has nothing to do here.
+  useEffect(() => {
+    api("/api/me").then(
+      () => router.replace(next),
+      () => {}
+    );
+  }, [router, next]);
 
   const handleGoogleSignIn = () => {
-    router.push("/home");
+    window.location.assign(`/api/auth/google?returnTo=${encodeURIComponent(next)}`);
   };
 
   return (
@@ -21,13 +48,23 @@ export default function AuthenticationPage() {
 
         <div className="flex flex-col gap-2">
           <h1 className="font-headline text-headline-lg text-on-surface">
-            Sign in to get started
+            {joining ? "Sign in to join the session" : "Sign in to get started"}
           </h1>
           <p className="font-body text-body-md text-on-surface-variant text-pretty">
-            Use your Google account to create new transcription sessions or join
-            an existing room.
+            {joining
+              ? "Use your Google account and you will go straight to the session."
+              : "Use your Google account to create new transcription sessions or join an existing room."}
           </p>
         </div>
+
+        {error && (
+          <p
+            role="alert"
+            className="w-full rounded-md bg-error-container px-4 py-3 font-body text-body-md text-on-error-container"
+          >
+            {ERRORS[error] ?? ERRORS.failed}
+          </p>
+        )}
 
         {/* Continue with Google Button */}
         <button
@@ -76,5 +113,13 @@ export default function AuthenticationPage() {
         </div>
       </article>
     </main>
+  );
+}
+
+export default function AuthenticationPage() {
+  return (
+    <Suspense fallback={<StatusScreen message="Loading…" />}>
+      <SignIn />
+    </Suspense>
   );
 }

@@ -19,9 +19,9 @@ const DEMO_SCENES = [
   },
   {
     time: "01:55",
-    en: "Test Whisper WebGPU or Web Speech API directly in your browser.",
-    es: "Prueba Whisper WebGPU o Web Speech API directamente en tu navegador.",
-    ja: "ブラウザ上でWhisper WebGPUやWeb Speech APIを直接テストできます。",
+    en: "Test your microphone and speech recognition right in your browser.",
+    es: "Prueba tu micrófono y el reconocimiento de voz en tu navegador.",
+    ja: "マイクと音声認識をブラウザ上で直接テストできます。",
   },
 ];
 
@@ -211,7 +211,7 @@ export function LandingHero() {
               check_circle
             </span>
             <span className="font-body text-body-md">
-              40+ target languages
+              Amharic, Afaan Oromo, Sidama and more
             </span>
           </div>
           <div className="flex items-center gap-2 text-on-surface-variant">

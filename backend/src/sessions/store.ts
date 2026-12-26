@@ -1,0 +1,145 @@
+import { randomInt, randomUUID } from "node:crypto";
+import type { Db } from "../db.js";
+
+export type SessionStatus = "waiting" | "live" | "ended";
+
+export interface Session {
+  id: string;
+  code: string;
+  ownerId: string;
+  ownerName: string;
+  status: SessionStatus;
+  spokenLanguage: string;
+  asrMethod: string;
+  startedAt: number | null;
+  endedAt: number | null;
+}
+
+export interface Segment {
+  id: number;
+  language: string;
+  text: string;
+  createdAt: number;
+}
+
+export interface TranslatedSegment extends Segment {
+  translation: string | null;
+}
+
+const SESSION_SELECT = `
+  SELECT s.id, s.code, s.owner_id AS ownerId, u.name AS ownerName, s.status,
+         s.spoken_language AS spokenLanguage, s.asr_method AS asrMethod,
+         s.started_at AS startedAt, s.ended_at AS endedAt
+  FROM sessions s JOIN users u ON u.id = s.owner_id`;
+
+const CODE_LETTERS = "abcdefghijkmnpqrstuvwxyz"; // No "l" or "o": easy to misread.
+export const CODE_PATTERN = /^[a-z]{3}-[a-z]{4}-[a-z]{3}$/;
+
+function randomCode(): string {
+  const part = (length: number) =>
+    Array.from({ length }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join("");
+  return `${part(3)}-${part(4)}-${part(3)}`;
+}
+
+export class SessionStore {
+  constructor(private readonly db: Db) {}
+
+  create(ownerId: string, spokenLanguage: string, asrMethod: string): Session {
+    const insert = this.db.prepare(
+      `INSERT INTO sessions (id, code, owner_id, spoken_language, asr_method, created_at)
+       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (code) DO NOTHING`
+    );
+    for (;;) {
+      const code = randomCode();
+      const { changes } = insert.run(
+        randomUUID(), code, ownerId, spokenLanguage, asrMethod, Date.now()
+      );
+      if (changes === 1) return this.findByCode(code)!;
+    }
+  }
+
+  findByCode(code: string): Session | undefined {
+    return this.db.prepare(`${SESSION_SELECT} WHERE s.code = ?`).get(code) as Session | undefined;
+  }
+
+  listLive(): Session[] {
+    return this.db.prepare(`${SESSION_SELECT} WHERE s.status = 'live'`).all() as Session[];
+  }
+
+  start(session: Session): void {
+    session.startedAt ??= Date.now();
+    session.status = "live";
+    this.db
+      .prepare("UPDATE sessions SET status = 'live', started_at = ? WHERE id = ?")
+      .run(session.startedAt, session.id);
+  }
+
+  end(session: Session): void {
+    session.endedAt = Date.now();
+    session.status = "ended";
+    this.db
+      .prepare("UPDATE sessions SET status = 'ended', ended_at = ? WHERE id = ?")
+      .run(session.endedAt, session.id);
+  }
+
+  updateSettings(session: Session, spokenLanguage: string, asrMethod: string): void {
+    session.spokenLanguage = spokenLanguage;
+    session.asrMethod = asrMethod;
+    this.db
+      .prepare("UPDATE sessions SET spoken_language = ?, asr_method = ? WHERE id = ?")
+      .run(spokenLanguage, asrMethod, session.id);
+  }
+
+  recordParticipant(sessionId: string, userId: string, language: string): void {
+    const now = Date.now();
+    this.db
+      .prepare(
+        `INSERT INTO participants (session_id, user_id, language, joined_at, last_seen_at)
+         VALUES (?, ?, ?, ?, ?)
+         ON CONFLICT (session_id, user_id) DO UPDATE SET
+           language = excluded.language, last_seen_at = excluded.last_seen_at`
+      )
+      .run(sessionId, userId, language, now, now);
+  }
+
+  wasParticipant(sessionId: string, userId: string): boolean {
+    return Boolean(
+      this.db
+        .prepare("SELECT 1 FROM participants WHERE session_id = ? AND user_id = ?")
+        .get(sessionId, userId)
+    );
+  }
+
+  addSegment(sessionId: string, language: string, text: string, rawText: string): Segment {
+    const createdAt = Date.now();
+    const { lastInsertRowid } = this.db
+      .prepare(
+        `INSERT INTO segments (session_id, language, text, raw_text, created_at)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run(sessionId, language, text, rawText, createdAt);
+    return { id: Number(lastInsertRowid), language, text, createdAt };
+  }
+
+  /** The latest segments, oldest first, with their translation into `language` if there is one. */
+  recentSegments(sessionId: string, language: string, limit = 50): TranslatedSegment[] {
+    const rows = this.db
+      .prepare(
+        `SELECT g.id, g.language, g.text, g.created_at AS createdAt, t.text AS translation
+         FROM segments g
+         LEFT JOIN translations t ON t.segment_id = g.id AND t.language = ?
+         WHERE g.session_id = ? ORDER BY g.id DESC LIMIT ?`
+      )
+      .all(language, sessionId, limit) as TranslatedSegment[];
+    return rows.reverse();
+  }
+
+  saveTranslation(segmentId: number, language: string, text: string, provider: string): void {
+    this.db
+      .prepare(
+        `INSERT OR REPLACE INTO translations (segment_id, language, text, provider, created_at)
+         VALUES (?, ?, ?, ?, ?)`
+      )
+      .run(segmentId, language, text, provider, Date.now());
+  }
+}

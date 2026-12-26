@@ -1,0 +1,34 @@
+"use client";
+
+import { api } from "@/lib/api";
+import type { User } from "@/lib/useUser";
+import { initialsOf } from "@/lib/voxbridge";
+
+export function UserMenu({ user }: { user: User }) {
+  const signOut = async () => {
+    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    window.location.assign("/");
+  };
+
+  return (
+    <details className="relative">
+      <summary
+        aria-label={`Account: ${user.name}`}
+        className="inline-flex h-9 w-9 list-none items-center justify-center rounded-full bg-primary-container text-on-primary-container cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary [&::-webkit-details-marker]:hidden"
+      >
+        <span className="font-body text-label-sm">{initialsOf(user.name)}</span>
+      </summary>
+      <div className="absolute right-0 z-10 mt-2 w-60 rounded-md border border-outline-variant bg-surface-container-lowest p-4 shadow-md">
+        <p className="font-body text-label-lg text-on-surface truncate">{user.name}</p>
+        <p className="font-body text-label-sm text-on-surface-variant truncate">{user.email}</p>
+        <button
+          type="button"
+          onClick={signOut}
+          className="mt-3 w-full rounded-full border border-outline-variant px-4 py-2 font-body text-label-lg text-primary transition-colors duration-state-change hover:bg-primary-tint cursor-pointer"
+        >
+          Sign out
+        </button>
+      </div>
+    </details>
+  );
+}

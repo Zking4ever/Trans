@@ -1,33 +1,65 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Elapsed } from "@/components/Elapsed";
+import { StatusScreen } from "@/components/StatusScreen";
+import { UserMenu } from "@/components/UserMenu";
 import { VoxLogo } from "@/components/VoxLogo";
 import { Waveform } from "@/components/Waveform";
-import {
-  LISTENER_LANGUAGES,
-  LISTENER_TRANSLATIONS,
-  LanguageCode,
-  useVoxSettings,
-} from "@/lib/voxbridge";
+import { useAppConfig } from "@/lib/api";
+import { useLiveSession } from "@/lib/useLiveSession";
+import { useHasVoice, useReadAloud } from "@/lib/useSpeech";
+import { useUser } from "@/lib/useUser";
+import { useVoxSettings } from "@/lib/voxbridge";
+
+/** Captions kept on screen, newest last. */
+const VISIBLE_SEGMENTS = 4;
 
 function SessionListenerContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const sessionCode = searchParams.get("code") || "kxp-mnbq-rst";
+  const sessionCode = useSearchParams().get("code") ?? "";
 
+  const { user, error: userError } = useUser();
+  const config = useAppConfig();
   const [settings, updateSettings] = useVoxSettings();
-  const [isListening, setIsListening] = useState(true);
-  const [handRaised, setHandRaised] = useState(false);
-
   const language = settings.listenerLanguage;
+  const live = useLiveSession(sessionCode, language, user !== null);
+  const { session, role, request, handRaised } = live;
 
-  const handleLanguageChange = (nextLang: LanguageCode) => {
-    updateSettings({ listenerLanguage: nextLang });
-  };
+  const [readAloud, setReadAloud] = useState(false);
+  const hasVoice = useHasVoice(language);
+  const isListening = readAloud && hasVoice;
+  useReadAloud(isListening, live.segments, language);
 
-  const translation =
-    LISTENER_TRANSLATIONS[language] ?? LISTENER_TRANSLATIONS.es;
+  // Hosts who open their own share link belong on the host page.
+  useEffect(() => {
+    if (role === "owner") router.replace(`/session/owner?code=${sessionCode}`);
+  }, [role, router, sessionCode]);
+
+  if (userError || live.error) return <StatusScreen message={userError ?? live.error!} isError />;
+  if (!user || !config || !session || role !== "listener") {
+    return <StatusScreen message="Joining the session…" />;
+  }
+
+  const languageName = (code: string) =>
+    config.languages.find((l) => l.code === code)?.label ?? code;
+  const ended = session.status === "ended";
+  const speaking = session.status === "live" && session.hostOnline && live.connected;
+  const statusLabel = ended
+    ? "Session ended"
+    : !live.connected
+      ? "Reconnecting…"
+      : session.status === "waiting"
+        ? "Waiting for the host to start"
+        : session.hostOnline
+          ? "Live"
+          : "The host lost connection";
+  const segments = ended ? live.segments : live.segments.slice(-VISIBLE_SEGMENTS);
+  const captionClass = (isLatest: boolean) =>
+    `font-body text-body-lg leading-relaxed ${
+      isLatest || ended ? "text-on-surface" : "text-on-surface-variant"
+    }`;
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
@@ -40,25 +72,20 @@ function SessionListenerContent() {
 
           <div className="flex items-center gap-3">
             <span className="hidden sm:inline-flex items-center gap-2 rounded-full bg-surface-container-low px-3.5 py-1.5 font-mono text-mono-md text-on-surface-variant">
-              <span className="h-2 w-2 rounded-full bg-success" />
-              {sessionCode}
+              <span
+                className={`h-2 w-2 rounded-full ${speaking ? "bg-success" : "bg-outline"}`}
+              />
+              {session.code}
             </span>
-            <div
-              role="img"
-              aria-label="Maya Kapoor"
-              title="Maya Kapoor"
-              className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-primary-container text-on-primary-container"
-            >
-              <span className="font-body text-label-sm">MK</span>
-            </div>
+            <UserMenu user={user} />
           </div>
         </div>
       </header>
 
       {/* Main Listener Stage */}
-      <main className="flex-1 mx-auto w-full max-w-6xl px-2 py-8 flex  justify-between gap-6">
+      <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-8 flex flex-col lg:flex-row lg:justify-between gap-6">
         {/* 1. Bottom Control Group: Listen, Raise Hand, Stop (Google Meet-style Dock) */}
-        <section className="flex flex-col p-2 gap-20 pt-10">
+        <section className="flex flex-col items-stretch lg:items-start p-2 gap-6 lg:gap-20 lg:pt-10">
             {/* Language Selector at the Top */}
             <div className="flex flex-col gap-2">
               <label htmlFor="listener-language">
@@ -67,25 +94,29 @@ function SessionListenerContent() {
               <select
                 id="listener-language"
                 value={language}
-                onChange={(e) =>
-                  handleLanguageChange(e.target.value as LanguageCode)
-                }
+                onChange={(e) => updateSettings({ listenerLanguage: e.target.value })}
                 className="rounded-full border border-outline-variant bg-surface-container-low px-4 py-1.5 font-body text-label-lg text-on-surface focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-tint"
               >
-                {LISTENER_LANGUAGES.map((lang) => (
+                {config.languages.map((lang) => (
                   <option key={lang.code} value={lang.code}>
                     {lang.label}
                   </option>
                 ))}
               </select>
             </div>
-          <div className="inline-flex items-center gap-3 rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-3 shadow-md">
+          <div className="inline-flex flex-wrap items-center justify-center gap-3 rounded-xl sm:rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-3 shadow-md">
             <button
               id="btn-listen"
               type="button"
               aria-pressed={isListening}
-              onClick={() => setIsListening((prev) => !prev)}
-              className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
+              onClick={() => setReadAloud((on) => !on)}
+              disabled={!hasVoice}
+              title={
+                hasVoice
+                  ? "Read the captions aloud"
+                  : "This device has no voice for the selected language"
+              }
+              className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
                 isListening
                   ? "bg-primary-container text-on-primary-container hover:bg-primary"
                   : "border border-outline-variant bg-surface-container-lowest text-on-surface hover:bg-surface-container-low"
@@ -98,7 +129,7 @@ function SessionListenerContent() {
                 {isListening ? "headphones" : "headset_off"}
               </span>
               <span className="font-body text-label-lg">
-                {isListening ? "Listen" : "Muted"}
+                {isListening ? "Listening" : hasVoice ? "Listen" : "No voice"}
               </span>
             </button>
 
@@ -106,8 +137,9 @@ function SessionListenerContent() {
               id="btn-raise-hand"
               type="button"
               aria-pressed={handRaised}
-              onClick={() => setHandRaised((prev) => !prev)}
-              className={`inline-flex items-center gap-2 rounded-full border border-outline-variant px-5 py-2.5 transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
+              onClick={() => void request("listener:hand", { raised: !handRaised })}
+              disabled={ended || !live.connected}
+              className={`inline-flex items-center gap-2 rounded-full border border-outline-variant px-5 py-2.5 disabled:opacity-50 transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
                 handRaised
                   ? "bg-warning-container text-on-warning-container"
                   : "bg-surface-container-lowest text-on-surface hover:bg-surface-container-low"
@@ -135,9 +167,9 @@ function SessionListenerContent() {
                 style={{ fontVariationSettings: "'FILL' 1" }}
                 aria-hidden="true"
               >
-                stop_circle
+                logout
               </span>
-              <span className="font-body text-label-lg">Stop</span>
+              <span className="font-body text-label-lg">Leave</span>
             </button>
           </div>
         </section>
@@ -145,23 +177,32 @@ function SessionListenerContent() {
 
         {/* 2. Visually Prominent Waveform && Two Stacked Text Panels:*/}
         <section
-          aria-label="Live speaker audio waveform"
-          className="rounded-xl px-8 py-7 flex flex-col items-center gap-3"
+          aria-label="Live captions"
+          className="w-full lg:max-w-2xl rounded-xl px-2 lg:px-8 py-7 flex flex-col items-center gap-3"
         >
           <div className="flex w-full items-center justify-between">
             <div className="flex items-center gap-2">
               <span className="font-body text-label-lg text-on-surface">
-                Speaker: Elena Rostova
+                Speaker: {session.ownerName}
               </span>
             </div>
-            <span className="font-body text-label-sm text-on-surface-variant tabular-nums">
-              {isListening ? "Live Audio · 24:18" : "Audio Muted · 24:18"}
+            <span
+              role="status"
+              className="font-body text-label-sm text-on-surface-variant tabular-nums"
+            >
+              {statusLabel}
+              {session.startedAt !== null && (
+                <>
+                  {" · "}
+                  <Elapsed from={session.startedAt} until={session.endedAt} />
+                </>
+              )}
             </span>
           </div>
 
-          <Waveform variant="prominent" active={isListening} />
+          <Waveform variant="prominent" active={speaking && live.interim !== ""} />
 
-          <div className="flex flex-col gap-4 flex-1">
+          <div className="flex w-full flex-col gap-4 flex-1">
             {/* Original Speech Transcription (Appears First) */}
               <article className="py-6 flex flex-col gap-3">
                 <header className="flex items-center justify-between gap-3">
@@ -177,14 +218,29 @@ function SessionListenerContent() {
                     </h2>
                   </div>
                   <span className="rounded-full bg-surface-container-low px-3 py-1 font-body text-label-sm text-on-surface-variant">
-                    Original · English
+                    Original · {languageName(session.spokenLanguage)}
                   </span>
                 </header>
-                <p className="font-body text-body-lg text-on-surface leading-relaxed">
-                  &ldquo;Before we open the floor to questions, let&apos;s look at
-                  how regional teams can customize their ASR engine directly in the
-                  browser without installing any desktop plugins.&rdquo;
-                </p>
+                {segments.map((segment, index) => (
+                  <p
+                    key={segment.id}
+                    dir="auto"
+                    lang={segment.language}
+                    className={captionClass(index === segments.length - 1 && !live.interim)}
+                  >
+                    {segment.text}
+                  </p>
+                ))}
+                {live.interim && (
+                  <p dir="auto" lang={session.spokenLanguage} className={captionClass(true)}>
+                    {live.interim}
+                  </p>
+                )}
+                {segments.length === 0 && !live.interim && (
+                  <p className="font-body text-body-lg text-on-surface-variant">
+                    {ended ? "Nothing was said in this session." : "Captions will appear here."}
+                  </p>
+                )}
               </article>
 
             {/* Translation Panel (Appears Directly Below Original) */}
@@ -205,15 +261,34 @@ function SessionListenerContent() {
                     id="target-lang-badge"
                     className="rounded-full bg-primary-tint px-3 py-1 font-body text-label-sm text-on-primary-tint"
                   >
-                    {translation.label}
+                    {languageName(language)}
                   </span>
                 </header>
-                <p
-                  id="translated-caption-text"
-                  className="font-body text-body-lg text-on-surface leading-relaxed"
-                >
-                  {translation.text}
-                </p>
+                <div id="translated-caption-text" aria-live="polite" className="flex flex-col gap-3">
+                  {segments.map((segment, index) => {
+                    const text =
+                      segment.language === language ? segment.text : segment.translation;
+                    // Older captions from before this listener joined may have no translation.
+                    if (!text && !segment.translationFailed && (ended || !live.connected)) return null;
+                    return text ? (
+                      <p
+                        key={segment.id}
+                        dir="auto"
+                        lang={language}
+                        className={captionClass(index === segments.length - 1)}
+                      >
+                        {text}
+                      </p>
+                    ) : (
+                      <p
+                        key={segment.id}
+                        className="font-body text-body-md text-on-surface-variant italic"
+                      >
+                        {segment.translationFailed ? "Translation unavailable" : "Translating…"}
+                      </p>
+                    );
+                  })}
+                </div>
               </article>
           </div>
         </section>
@@ -224,13 +299,7 @@ function SessionListenerContent() {
 
 export default function SessionListenerPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen flex items-center justify-center bg-surface text-on-surface-variant font-body">
-          Loading listener session...
-        </div>
-      }
-    >
+    <Suspense fallback={<StatusScreen message="Joining the session…" />}>
       <SessionListenerContent />
     </Suspense>
   );
