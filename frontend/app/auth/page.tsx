@@ -2,7 +2,7 @@
 
 import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { VoxLogo } from "@/components/VoxLogo";
+import { Logo } from "@/components/Logo";
 import { StatusScreen } from "@/components/StatusScreen";
 import { api, API_BASE_URL } from "@/lib/api";
 
@@ -45,7 +45,7 @@ function SignIn() {
       <article className="w-full max-w-md  p-10  flex flex-col items-center text-center gap-6">
         {/* Centered Logo */}
         <div className="flex flex-col items-center gap-3">
-          <VoxLogo href="/" size="lg" />
+          <Logo href="/" size="lg" />
         </div>
 
         <div className="flex flex-col gap-2">

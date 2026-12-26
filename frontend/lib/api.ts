@@ -53,7 +53,7 @@ api.interceptors.response.use(undefined, async (error: AxiosError) => {
   const message = (body as { message?: string } | null | undefined)?.message;
   throw new ApiError(
     error.response?.status ?? 0,
-    message ?? "Can't reach the VoxBridge server. Check that it is running and try again."
+    message ?? "Can't reach the Redeemed server. Check that it is running and try again."
   );
 });
 

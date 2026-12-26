@@ -6,7 +6,7 @@ import { MicTest } from "@/components/MicTest";
 import { Notice } from "@/components/Notice";
 import { StatusScreen } from "@/components/StatusScreen";
 import { UserMenu } from "@/components/UserMenu";
-import { VoxLogo } from "@/components/VoxLogo";
+import { Logo } from "@/components/Logo";
 import { api, type ApiError, useAppConfig } from "@/lib/api";
 import { useEngine } from "@/lib/asr";
 import { useUser } from "@/lib/useUser";
@@ -63,19 +63,19 @@ function HomeControlCenter() {
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
       {/* Google Meet-Style Header with Session Controls */}
-      <header className="w-full border-b border-outline-variant bg-surface-container-lowest">
-        <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-4 px-8 py-2">
-          <VoxLogo href="/" />
+      <header className="w-full bg-surface-container-lowest">
+        <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 px-6 py-2 lg:grid lg:grid-cols-[1fr_auto_1fr]">
+          <Logo href="/" />
 
           {/* Center Session Join & Create Bar */}
           <form
             onSubmit={handleJoin}
-            className="flex flex-1 flex-wrap items-center justify-center gap-3 max-w-2xl"
+            className="order-last flex w-full items-center gap-2 lg:order-none lg:w-[480px]"
           >
-            <div className="relative flex flex-1 items-center min-w-[200px] max-w-sm">
+            <div className="flex h-12 min-w-0 flex-1 items-center gap-1.5 rounded-full bg-surface-container pl-4 pr-1 focus-within:ring-2 focus-within:ring-primary">
               <span
                 aria-hidden="true"
-                className="material-symbols-outlined pointer-events-none absolute left-3.5 text-[20px] text-on-surface-variant"
+                className="material-symbols-outlined hidden! shrink-0 text-[22px] sm:inline-block! text-on-surface-variant"
               >
                 keyboard
               </span>
@@ -86,43 +86,41 @@ function HomeControlCenter() {
                 onChange={(e) => setSessionInput(e.target.value)}
                 placeholder="Enter a code or link"
                 aria-label="Enter a session code or link"
-                className="w-full rounded-full border border-outline bg-surface-container-lowest py-2 pl-11 pr-4 font-body text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-tint"
+                className="h-full min-w-0 flex-1 bg-transparent px-2 font-body text-[16px] text-on-surface placeholder:text-on-surface-variant focus:outline-none"
               />
+              <button
+                type="submit"
+                disabled={!sessionInput.trim()}
+                className="h-10 shrink-0 rounded-full bg-primary-container px-4.5 font-body text-label-lg text-on-primary-container transition-colors duration-state-change hover:bg-primary disabled:bg-surface-dim disabled:text-outline disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
+              >
+                Join
+              </button>
             </div>
-
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2 text-primary transition-colors duration-state-change hover:bg-primary-tint hover:text-on-primary-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
-            >
-              <span className="font-body text-label-lg">Join</span>
-            </button>
 
             <button
               type="button"
               onClick={handleNewSession}
               disabled={creating}
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-primary-container px-5 py-2 text-on-primary-container shadow-sm transition-colors duration-state-change hover:bg-primary disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
+              aria-label="New session"
+              className="inline-flex h-12 shrink-0 items-center justify-center gap-2 rounded-full bg-primary-tint px-4.5 font-body text-label-lg text-on-primary-tint transition-colors duration-state-change hover:bg-primary hover:text-on-primary disabled:opacity-60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
             >
-              <span
-                className="material-symbols-outlined text-[20px]"
-                aria-hidden="true"
-              >
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                 video_call
               </span>
-              <span className="font-body text-label-lg">New session</span>
+              <span className="hidden sm:inline">New</span>
             </button>
           </form>
 
           {/* Right Utility Controls */}
-          <div className="flex items-center gap-3 shrink-0">
+          <div className="flex items-center gap-3 shrink-0 lg:justify-self-end">
             <button
               type="button"
               onClick={() => setShowGuide((prev) => !prev)}
               aria-label="Help and ASR guide"
               aria-expanded={showGuide}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-outline-variant bg-surface-container-lowest text-on-surface-variant transition-colors duration-state-change hover:bg-surface-container-low hover:text-on-surface cursor-pointer"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-full text-on-surface-variant transition-colors duration-state-change hover:bg-surface-container hover:text-on-surface focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
             >
-              <span className="material-symbols-outlined text-[20px]">
+              <span className="material-symbols-outlined text-[24px]" aria-hidden="true">
                 help
               </span>
             </button>
@@ -153,7 +151,7 @@ function HomeControlCenter() {
                 </h2>
                 <p className="font-body text-body-md text-on-surface-variant">
                   To host, test your microphone, then click{" "}
-                  <strong>New session</strong> and share the link, code or QR
+                  <strong>New</strong> and share the link, code or QR
                   code. To listen, paste a link or code and click{" "}
                   <strong>Join</strong>.
                 </p>

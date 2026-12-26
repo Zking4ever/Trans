@@ -1,4 +1,4 @@
-# VoxBridge
+# Redeemed
 
 Live speech captions, translated for each listener.
 

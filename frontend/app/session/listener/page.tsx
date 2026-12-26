@@ -6,7 +6,7 @@ import { Elapsed } from "@/components/Elapsed";
 import { Notice } from "@/components/Notice";
 import { StatusScreen } from "@/components/StatusScreen";
 import { UserMenu } from "@/components/UserMenu";
-import { VoxLogo } from "@/components/VoxLogo";
+import { Logo } from "@/components/Logo";
 import { Waveform } from "@/components/Waveform";
 import { useAppConfig } from "@/lib/api";
 import { useLiveSession } from "@/lib/useLiveSession";
@@ -74,7 +74,7 @@ function SessionListenerContent() {
       <header className="w-full border-b border-outline-variant bg-surface-container-lowest">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-8">
           <div className="flex items-center gap-4">
-            <VoxLogo href="/home" />
+            <Logo href="/home" />
           </div>
 
           <div className="flex items-center gap-3">

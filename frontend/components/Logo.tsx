@@ -1,47 +1,38 @@
 import Link from "next/link";
 
-interface VoxLogoProps {
+interface LogoProps {
   href?: string;
   size?: "sm" | "lg";
 }
 
-export function VoxLogo({ href = "/", size = "sm" }: VoxLogoProps) {
-  const iconBox =
-    size === "lg"
-      ? "h-14 w-14 rounded-md shadow-sm"
-      : "h-9 w-9 rounded-sm";
-  const iconSize = size === "lg" ? "text-[30px]" : "text-[22px]";
-  const textClass =
-    size === "lg" ? "text-headline-md" : "text-title-lg";
-
-  const content = (
-    <>
-      <div
-        className={`flex ${iconBox} items-center justify-center bg-primary-container text-on-primary-container`}
-      >
-        <span
-          className={`material-symbols-outlined ${iconSize}`}
-          aria-hidden="true"
-        >
-          graphic_eq
-        </span>
-      </div>
-      <span className={`font-headline ${textClass} text-on-surface`}>
-        VoxBridge
-      </span>
-    </>
+/** The Redeemed "R". app/icon.svg is the same drawing. */
+function LogoMark({ className }: { className: string }) {
+  return (
+    <svg viewBox="0 0 88 149" className={className} fill="none" aria-hidden="true">
+      <g strokeWidth="15">
+        <path stroke="#858585" d="M0 7.5A80 80 0 0 1 57.8 142.8" />
+        <path stroke="#4F4F4F" d="M0 34A53.5 53.5 0 0 1 38.7 124.5" />
+        <path stroke="#0B0B0B" d="M0 60.4A27.1 27.1 0 0 1 0 114.6" />
+      </g>
+      <path fill="#0B0B0B" d="M0 107.1V122l27 27h19.2L16.6 117.9Z" />
+    </svg>
   );
+}
 
-  if (!href) {
-    return <div className="flex items-center gap-2.5 shrink-0">{content}</div>;
-  }
-
+export function Logo({ href = "/", size = "sm" }: LogoProps) {
   return (
     <Link
       href={href}
-      className="flex items-center gap-3 shrink-0 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+      className="flex items-center gap-2.5 shrink-0 rounded-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
     >
-      {content}
+      <LogoMark className={size === "lg" ? "h-14 w-auto" : "h-8 w-auto"} />
+      <span
+        className={`font-brand font-semibold text-on-surface ${
+          size === "lg" ? "text-[30px] leading-9" : "text-[20px] leading-6"
+        }`}
+      >
+        Redeemed
+      </span>
     </Link>
   );
 }
