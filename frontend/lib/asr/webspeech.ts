@@ -1,3 +1,4 @@
+import { markUnsupported } from "./support";
 import type { AsrAdapter } from "./types";
 
 /** TypeScript has no types for SpeechRecognition, so these cover what is used here. */
@@ -85,6 +86,7 @@ export const webSpeech: AsrAdapter = {
     recognition.onerror = ({ error }) => {
       lastError = error;
       const message = FATAL_ERRORS[error];
+      if (error === "language-not-supported") markUnsupported("webspeech", language.code);
       if (message && active) {
         active = false;
         onError(message);

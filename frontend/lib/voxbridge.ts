@@ -15,7 +15,7 @@ export const DEFAULT_SETTINGS: VoxSettings = {
 };
 
 /** A small value in localStorage that components can subscribe to. */
-function createStore<T>(storageKey: string, fallback: T, parse: (value: unknown) => T) {
+export function createStore<T>(storageKey: string, fallback: T, parse: (value: unknown) => T) {
   const listeners = new Set<() => void>();
   let cachedRaw: string | null = null;
   let cached = fallback;

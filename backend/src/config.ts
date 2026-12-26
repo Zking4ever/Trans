@@ -26,8 +26,11 @@ const schema = z.object({
   GOOGLE_CLIENT_SECRET: optional,
   LOGIN_DAYS: z.coerce.number().positive().default(30),
 
+  /** Turns on Addis AI for both speech recognition and translation. */
+  ADDIS_API_KEY: optional,
+
   /** Tried in order; providers without credentials are skipped. */
-  TRANSLATION_PROVIDERS: z.string().default("google,claude").transform(csv),
+  TRANSLATION_PROVIDERS: z.string().default("addis,google,claude").transform(csv),
   GOOGLE_TRANSLATE_API_KEY: optional,
   ANTHROPIC_API_KEY: optional,
   ANTHROPIC_AUTH_TOKEN: optional,

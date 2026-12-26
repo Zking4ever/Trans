@@ -4,7 +4,7 @@ import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyServerOptions } from "fastify";
 import { Server } from "socket.io";
 import { z, ZodError } from "zod";
-import { createServerAsr, listEngines, type ServerAsr } from "./asr/engines.js";
+import { createServerEngines, listEngines, type ServerEngines } from "./asr/engines.js";
 import { createGoogleSignIn, type GoogleSignIn } from "./auth/google.js";
 import { LOGIN_COOKIE, registerAuthRoutes, requireUser } from "./auth/routes.js";
 import { UserStore } from "./auth/users.js";
@@ -23,7 +23,7 @@ import type { TranslationProvider } from "./translation/types.js";
 export interface Services {
   google?: GoogleSignIn | null;
   translationProviders?: TranslationProvider[];
-  serverAsr?: ServerAsr | null;
+  serverEngines?: ServerEngines;
 }
 
 const language = z.string().refine(isLanguage, "Unknown language");
@@ -39,7 +39,7 @@ export async function buildApp(
   const users = new UserStore(db, config.LOGIN_DAYS);
   const sessions = new SessionStore(db);
   const google = services.google === undefined ? createGoogleSignIn(config) : services.google;
-  const serverAsr = services.serverAsr === undefined ? createServerAsr(config) : services.serverAsr;
+  const serverEngines = services.serverEngines ?? createServerEngines(config);
   const translator = new Translator(
     services.translationProviders ?? createProviders(config),
     app.log
@@ -61,6 +61,7 @@ export async function buildApp(
 
   app.setErrorHandler((error: Error & { statusCode?: number }, request, reply) => {
     if (error instanceof AppError) {
+      if (error.cause) request.log.warn({ reason: String(error.cause) }, error.message);
       return reply.code(error.status).send({ code: error.code, message: error.message });
     }
     if (error instanceof ZodError) {
@@ -83,7 +84,7 @@ export async function buildApp(
       webSpeech,
     })),
     translationTargets: translator.availableTargets(),
-    engines: listEngines(serverAsr),
+    engines: listEngines(serverEngines),
   }));
 
   registerAuthRoutes(app, { config, users, google });
@@ -101,18 +102,19 @@ export async function buildApp(
   app.addContentTypeParser(/^audio\//, { parseAs: "buffer" }, (_request, body, done) =>
     done(null, body)
   );
-  app.post<{ Querystring: { language?: string } }>(
+  app.post<{ Querystring: { engine?: string; language?: string } }>(
     "/api/speech/transcribe",
     { bodyLimit: 5 * 1024 * 1024, config: { rateLimit: { max: 60, timeWindow: "1 minute" } } },
     async (request) => {
       requireUser(request, users);
       const code = language.parse(request.query.language);
-      if (!serverAsr?.languages.includes(code)) {
-        throw new AppError(501, "asr_unavailable", "Server recognition is not set up for this language.");
+      const engine = new Map(Object.entries(serverEngines)).get(request.query.engine ?? "");
+      if (!engine?.languages.includes(code)) {
+        throw new AppError(501, "asr_unavailable", "This speech engine is not set up for that language.");
       }
       if (!Buffer.isBuffer(request.body)) throw new AppError(400, "invalid", "Send audio.");
       const mimeType = request.headers["content-type"] ?? "audio/webm";
-      return { text: await serverAsr.transcribe(request.body, mimeType, code) };
+      return { text: await engine.transcribe(request.body, mimeType, code) };
     }
   );
 

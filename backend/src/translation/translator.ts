@@ -1,6 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { Config } from "../config.js";
 import { getLanguage, LANGUAGES } from "../languages.js";
+import { addisTranslate } from "./addis.js";
 import { claudeTranslate } from "./claude.js";
 import { googleTranslate } from "./google.js";
 import { myMemoryTranslate } from "./mymemory.js";
@@ -12,10 +13,12 @@ export interface Translation {
 }
 
 const CACHE_SIZE = 5000;
+const PIVOT = "en";
 const COOLDOWN_MS = 20_000;
 
 export function createProviders(config: Config): TranslationProvider[] {
   const factories: Record<string, () => TranslationProvider | null> = {
+    addis: () => (config.ADDIS_API_KEY ? addisTranslate(config.ADDIS_API_KEY) : null),
     google: () =>
       config.GOOGLE_TRANSLATE_API_KEY ? googleTranslate(config.GOOGLE_TRANSLATE_API_KEY) : null,
     claude: () =>
@@ -67,7 +70,15 @@ export class Translator {
     const from = getLanguage(fromCode);
     const to = getLanguage(toCode);
     const usable = this.providers.filter((provider) => provider.supports(from, to));
-    if (usable.length === 0) throw new Error(`No translation provider for ${from.code} to ${to.code}`);
+    if (usable.length === 0) {
+      // For example French to Sidama: no one offers the pair, but both pair with English.
+      if (from.code === PIVOT || to.code === PIVOT) {
+        throw new Error(`No translation provider for ${from.code} to ${to.code}`);
+      }
+      const english = await this.translate(text, from.code, PIVOT, context);
+      const result = await this.translate(english.text, PIVOT, to.code);
+      return { text: result.text, provider: `${english.provider}+${result.provider}` };
+    }
 
     // A provider that just failed is tried last, so captions are not held up by it.
     const paused = (p: TranslationProvider) => Number((this.pausedUntil.get(p.id) ?? 0) > Date.now());

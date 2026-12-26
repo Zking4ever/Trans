@@ -9,7 +9,7 @@ export async function startApp(services: Services = {}, env: Record<string, stri
   const config = loadConfig({ NODE_ENV: "test", DATABASE_PATH: ":memory:", ...env });
   const { app, users } = await buildApp(
     config,
-    { google: null, translationProviders: [], serverAsr: null, ...services },
+    { google: null, translationProviders: [], serverEngines: {}, ...services },
     false
   );
   await app.listen({ port: 0, host: "127.0.0.1" });

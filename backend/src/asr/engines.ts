@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Config } from "../config.js";
 import { AppError } from "../errors.js";
 import { getLanguage, LANGUAGES } from "../languages.js";
+import { addisAsr } from "./addis.js";
 
 /** What the frontend needs to know to offer an engine. */
 export interface AsrEngineInfo {
@@ -14,6 +15,7 @@ export interface AsrEngineInfo {
   languages: string[];
 }
 
+/** Recognition that runs on, or behind, this server. */
 export interface ServerAsr {
   languages: string[];
   transcribe(audio: Buffer, mimeType: string, language: string): Promise<string>;
@@ -26,7 +28,7 @@ const responseSchema = z.object({ text: z.string() });
  *  - openai: multipart upload, as used by OpenAI-compatible Whisper servers
  *  - raw:    audio bytes as the body, as used by Hugging Face endpoints
  */
-export function createServerAsr(config: Config): ServerAsr | null {
+function httpAsr(config: Config): ServerAsr | null {
   const { ASR_HTTP_URL: urlTemplate, ASR_HTTP_TOKEN: token } = config;
   if (!urlTemplate) return null;
   const languages = config.ASR_HTTP_LANGUAGES.map((code) => getLanguage(code).code);
@@ -62,8 +64,23 @@ export function createServerAsr(config: Config): ServerAsr | null {
   };
 }
 
-/** Engines shown in the app. Browser engines have a matching adapter in frontend/lib/asr. */
-export function listEngines(serverAsr: ServerAsr | null): AsrEngineInfo[] {
+/** Server engines by id. Each id also needs an entry in listEngines(). */
+export type ServerEngines = Record<string, ServerAsr | null>;
+
+export const createServerEngines = (config: Config): ServerEngines => ({
+  addis: config.ADDIS_API_KEY ? addisAsr(config.ADDIS_API_KEY) : null,
+  server: httpAsr(config),
+});
+
+/**
+ * Engines shown in the app. "Auto" uses the first one that can recognise the
+ * language. Each id has a matching adapter in frontend/lib/asr.
+ */
+export function listEngines(serverEngines: ServerEngines): AsrEngineInfo[] {
+  const fromServer = (id: string) => ({
+    available: Boolean(serverEngines[id]),
+    languages: serverEngines[id]?.languages ?? [],
+  });
   return [
     {
       id: "webspeech",
@@ -74,13 +91,19 @@ export function listEngines(serverAsr: ServerAsr | null): AsrEngineInfo[] {
       languages: LANGUAGES.filter((language) => language.webSpeech).map(({ code }) => code),
     },
     {
-      id: "server",
-      label: "Server Speech Recognition",
-      shortName: "Server",
+      id: "addis",
+      label: "Addis AI (Ethiopian languages)",
+      shortName: "Addis AI",
       description:
-        "Sends short audio clips to your own speech server. Used for languages browsers cannot recognise.",
-      available: serverAsr !== null,
-      languages: serverAsr?.languages ?? [],
+        "Made for Amharic, Afaan Oromo, Sidama and Tigrinya. Sends short audio clips to Addis AI, in any browser.",
+      ...fromServer("addis"),
+    },
+    {
+      id: "server",
+      label: "Own Speech Server",
+      shortName: "Own server",
+      description: "Sends short audio clips to the speech server set up for this app.",
+      ...fromServer("server"),
     },
     {
       id: "whisper",

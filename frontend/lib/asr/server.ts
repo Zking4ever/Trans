@@ -10,9 +10,9 @@ const MAX_SILENCE_MS = 4_000;
 
 /**
  * Records short clips, cut where the speaker pauses, and sends each one to the
- * backend's speech server. Used for languages browsers cannot recognise.
+ * backend, which passes it to the engine with this id. Works in every browser.
  */
-export const serverSpeech: AsrAdapter = {
+export const serverSpeech = (engineId: string): AsrAdapter => ({
   isSupported: () => typeof MediaRecorder !== "undefined" && Boolean(navigator.mediaDevices),
 
   start({ language, onInterim, onFinal, onError }) {
@@ -33,7 +33,7 @@ export const serverSpeech: AsrAdapter = {
       uploads = uploads.then(async () => {
         try {
           const { text } = await api<{ text: string }>(
-            `/api/speech/transcribe?language=${language.code}`,
+            `/api/speech/transcribe?engine=${engineId}&language=${language.code}`,
             { method: "POST", headers: { "Content-Type": clip.type }, body: clip }
           );
           onInterim("");
@@ -122,4 +122,4 @@ export const serverSpeech: AsrAdapter = {
       },
     };
   },
-};
+});

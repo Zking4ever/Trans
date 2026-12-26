@@ -45,7 +45,12 @@ export function MicTest({ engine, language }: { engine: AsrEngine; language: Lan
 
     setText(cleaned.text);
     if (cleaned.text) markMicTested(engine.id, language.code);
-    else setError("Nothing was heard. Check your microphone and speak a little louder.");
+    else {
+      // Some browsers stay silent instead of saying they lack a language such as am-ET.
+      setError(
+        `Nothing was recognised. Check your microphone, or choose another ASR method for ${language.shortLabel}.`
+      );
+    }
     setPhase("idle");
   };
 

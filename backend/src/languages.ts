@@ -9,6 +9,7 @@ export interface Language {
   /**
    * Tag for the browser's SpeechRecognition, or null when Chrome does not
    * offer the language. Chrome's list has Amharic but not Afaan Oromoo or Sidaamu.
+   * Other browsers may offer fewer; the frontend notices and uses another engine.
    */
   webSpeech: string | null;
   /** Code used by Google Translate, or null when it does not offer the language. */

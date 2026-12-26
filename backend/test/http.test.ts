@@ -109,19 +109,23 @@ it("saves preferences and rejects unknown languages", async () => {
 
 it("sends audio to the server recogniser only for languages it has", async () => {
   server = await startApp({
-    serverAsr: {
-      languages: ["om"],
-      transcribe: async (audio, type, language) => `${language} ${type} ${audio.length}`,
+    serverEngines: {
+      addis: {
+        languages: ["om"],
+        transcribe: async (audio, type, language) => `${language} ${type} ${audio.length}`,
+      },
     },
   });
   const { cookie } = server.signIn("host");
-  const send = (language: string) =>
+  const send = (language: string, engine = "addis") =>
     server.app.inject({
       method: "POST",
-      url: `/api/speech/transcribe?language=${language}`,
+      url: `/api/speech/transcribe?engine=${engine}&language=${language}`,
       headers: { cookie, "content-type": "audio/webm" },
       payload: Buffer.alloc(10),
     });
   expect((await send("om")).json().text).toBe("om audio/webm 10");
   expect((await send("en")).statusCode).toBe(501);
+  expect((await send("om", "server")).statusCode).toBe(501);
+  expect((await send("om", "constructor")).statusCode).toBe(501);
 });

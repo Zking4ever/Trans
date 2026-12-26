@@ -11,7 +11,7 @@ import { UserMenu } from "@/components/UserMenu";
 import { VoxLogo } from "@/components/VoxLogo";
 import { Waveform } from "@/components/Waveform";
 import { useAppConfig } from "@/lib/api";
-import { getAdapter, resolveEngine } from "@/lib/asr";
+import { getAdapter, useEngine } from "@/lib/asr";
 import { useLiveSession } from "@/lib/useLiveSession";
 import { useUser } from "@/lib/useUser";
 import { initialsOf, useMicTested, useVoxSettings, type VoxSettings } from "@/lib/voxbridge";
@@ -41,10 +41,7 @@ function SessionOwnerContent() {
   const [showShare, setShowShare] = useState(false);
 
   const language = config?.languages.find((l) => l.code === session?.spokenLanguage);
-  const engine =
-    config && session && language
-      ? resolveEngine(config, session.asrMethod, language.code)
-      : undefined;
+  const engine = useEngine(config, session?.asrMethod ?? "auto", language?.code ?? "");
   const tested = useMicTested(engine?.id, language?.code ?? "");
   const engineId = engine?.id;
 

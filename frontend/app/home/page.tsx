@@ -8,7 +8,7 @@ import { StatusScreen } from "@/components/StatusScreen";
 import { UserMenu } from "@/components/UserMenu";
 import { VoxLogo } from "@/components/VoxLogo";
 import { ApiError, sendJson, useAppConfig } from "@/lib/api";
-import { resolveEngine } from "@/lib/asr";
+import { useEngine } from "@/lib/asr";
 import { useUser } from "@/lib/useUser";
 import { isMicTested, parseSessionCode, useMicTested, useVoxSettings } from "@/lib/voxbridge";
 
@@ -24,8 +24,7 @@ function HomeControlCenter() {
   const [needsTest, setNeedsTest] = useState(false);
   const testSection = useRef<HTMLElement>(null);
 
-  const engine =
-    config && resolveEngine(config, settings.asrMethod, settings.spokenLanguage);
+  const engine = useEngine(config, settings.asrMethod, settings.spokenLanguage);
   const micTested = useMicTested(engine?.id, settings.spokenLanguage);
 
   if (userError) return <StatusScreen message={userError} isError />;

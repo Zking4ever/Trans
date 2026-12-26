@@ -26,13 +26,17 @@ frontend if the backend is not on `http://127.0.0.1:4000`.
 
 ## Languages
 
-| | Host with the browser | Host with a speech server | Read translations |
+| | Host with the browser | Host with Addis AI | Read translations |
 | --- | --- | --- | --- |
-| Amharic | yes | yes | Google, Claude, MyMemory |
-| Afaan Oromo | no | yes | Google, Claude, MyMemory |
-| Sidama | no | yes | Claude |
+| Amharic | some browsers | yes | Addis AI, Google, Claude, MyMemory |
+| Afaan Oromo | no | yes | Addis AI, Google, Claude, MyMemory |
+| Sidama | no | yes | Addis AI, Claude |
 
-Speech servers are set with `ASR_HTTP_URL`. Other languages are in `backend/src/languages.ts`.
+`ADDIS_API_KEY` turns on Addis AI for speech and translation. The "Auto" speech method uses the
+browser where it knows the language and Addis AI otherwise. Your own speech server can be added
+with `ASR_HTTP_URL`. A pair no translator offers, such as French to Sidama, goes through English.
+
+Other languages are in `backend/src/languages.ts`.
 
 ## Extending
 
