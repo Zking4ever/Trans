@@ -2,6 +2,7 @@ import type { FastifyBaseLogger } from "fastify";
 import type { Server, Socket } from "socket.io";
 import { z } from "zod";
 import type { User } from "../auth/users.js";
+import { type Config, joinUrl } from "../config.js";
 import { AppError } from "../errors.js";
 import { isLanguage } from "../languages.js";
 import { CODE_PATTERN, type Segment, type Session, type SessionStore } from "../sessions/store.js";
@@ -61,7 +62,7 @@ export class SessionHub {
     private readonly io: Server,
     private readonly sessions: SessionStore,
     private readonly translator: Translator,
-    private readonly graceMs: number,
+    private readonly config: Config,
     private readonly log: FastifyBaseLogger
   ) {
     // Sessions left live by a restart end too, unless their host comes back.
@@ -287,7 +288,7 @@ export class SessionHub {
 
   private scheduleEnd(live: LiveSession): void {
     if (live.endTimer) clearTimeout(live.endTimer);
-    live.endTimer = setTimeout(() => this.end(live), this.graceMs);
+    live.endTimer = setTimeout(() => this.end(live), this.config.HOST_GRACE_MINUTES * 60_000);
     live.endTimer.unref();
   }
 
@@ -357,7 +358,17 @@ export class SessionHub {
 
   private describeSession(session: Session, hostOnline: boolean) {
     const { code, ownerName, status, spokenLanguage, asrMethod, startedAt, endedAt } = session;
-    return { code, ownerName, status, spokenLanguage, asrMethod, startedAt, endedAt, hostOnline };
+    return {
+      code,
+      joinUrl: joinUrl(this.config, code),
+      ownerName,
+      status,
+      spokenLanguage,
+      asrMethod,
+      startedAt,
+      endedAt,
+      hostOnline,
+    };
   }
 
   private describe(live: LiveSession) {

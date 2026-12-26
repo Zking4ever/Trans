@@ -1,13 +1,16 @@
 "use client";
 
+import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import type { User } from "@/lib/useUser";
 import { initialsOf } from "@/lib/voxbridge";
 
 export function UserMenu({ user }: { user: User }) {
+  const router = useRouter();
+
   const signOut = async () => {
     await api("/api/auth/logout", { method: "POST" }).catch(() => {});
-    window.location.assign("/");
+    router.push("/");
   };
 
   return (

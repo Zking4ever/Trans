@@ -170,7 +170,9 @@ function SessionOwnerContent() {
             className="flex-1 p-7 flex flex-col gap-6"
           >
             {notice && <Notice>{notice}</Notice>}
-            {(showShare || session.status === "waiting") && <SharePanel code={session.code} />}
+            {(showShare || session.status === "waiting") && (
+              <SharePanel code={session.code} joinUrl={session.joinUrl} />
+            )}
 
             {/* Waveform + Active ASR Header */}
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-outline-variant pb-5">

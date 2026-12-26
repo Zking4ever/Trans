@@ -200,15 +200,18 @@ function SessionListenerContent() {
             </span>
           </div>
 
-          <Waveform variant="prominent" active={speaking && live.interim !== ""} />
+          {/* Phones need the space for captions. */}
+          <div className="hidden w-full sm:block">
+            <Waveform variant="prominent" active={speaking && live.interim !== ""} />
+          </div>
 
           <div className="flex w-full flex-col gap-4 flex-1">
             {/* Original Speech Transcription (Appears First) */}
-              <article className="py-6 flex flex-col gap-3">
+              <article className="py-2 sm:py-6 flex flex-col gap-3">
                 <header className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <span
-                      className="material-symbols-outlined text-[20px] text-on-surface-variant"
+                      className="material-symbols-outlined shrink-0 text-[20px] text-on-surface-variant"
                       aria-hidden="true"
                     >
                       record_voice_over
@@ -244,11 +247,11 @@ function SessionListenerContent() {
               </article>
 
             {/* Translation Panel (Appears Directly Below Original) */}
-              <article className="py-6 flex flex-col gap-3">
+              <article className="py-2 sm:py-6 flex flex-col gap-3">
                 <header className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <span
-                      className="material-symbols-outlined text-[20px] text-primary"
+                      className="material-symbols-outlined shrink-0 text-[20px] text-primary"
                       aria-hidden="true"
                     >
                       translate

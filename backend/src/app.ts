@@ -123,13 +123,7 @@ export async function buildApp(
     maxHttpBufferSize: 100_000,
     allowRequest: (request, allow) => allow(null, !isForeign(request.headers.origin)),
   });
-  const hub = new SessionHub(
-    io,
-    sessions,
-    translator,
-    config.HOST_GRACE_MINUTES * 60_000,
-    app.log
-  );
+  const hub = new SessionHub(io, sessions, translator, config, app.log);
 
   io.use((socket, next) => {
     const cookies = app.parseCookie(socket.handshake.headers.cookie ?? "");

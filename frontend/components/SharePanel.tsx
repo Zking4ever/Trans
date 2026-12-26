@@ -2,9 +2,8 @@
 
 import { useState } from "react";
 
-export function SharePanel({ code }: { code: string }) {
+export function SharePanel({ code, joinUrl }: { code: string; joinUrl: string }) {
   const [copied, setCopied] = useState<string | null>(null);
-  const link = `${window.location.origin}/join/${code}`;
 
   const copy = async (value: string) => {
     try {
@@ -49,7 +48,7 @@ export function SharePanel({ code }: { code: string }) {
       />
       <div className="flex w-full min-w-0 flex-col gap-3">
         <h2 className="font-headline text-title-lg text-on-surface">Invite listeners</h2>
-        {row("Link", link)}
+        {row("Link", joinUrl)}
         {row("Code", code)}
       </div>
     </section>

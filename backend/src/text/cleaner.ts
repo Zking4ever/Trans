@@ -98,7 +98,8 @@ export class TranscriptCleaner {
     this.recent = [...this.recent, ...fresh].slice(-200);
     // An extended result still counts as one utterance, so the next, longer copy matches too.
     this.lastLength = overlap + fresh.length;
-    return cleanText(join(tokens.slice(overlap), language), language);
+    // After an overlap this continues a sentence, so it is not capitalised again.
+    return join(tokens.slice(overlap), language);
   }
 
   reset(): void {

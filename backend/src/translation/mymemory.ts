@@ -7,6 +7,14 @@ const responseSchema = z.object({
   responseData: z.object({ translatedText: z.string().nullable() }),
 });
 
+const ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+
+/** The service escapes text as HTML; Afaan Oromoo words like "har'a" depend on undoing that. */
+export const decodeEntities = (text: string) =>
+  text.replace(/&(?:#(\d{1,6})|(\w+));/g, (match, number?: string, name?: string) =>
+    number ? String.fromCodePoint(Number(number)) : (ENTITIES[name!] ?? match)
+  );
+
 const MAX_BYTES = 480; // The service refuses queries above 500 bytes.
 
 /** Splits on word boundaries so each part fits in one request. */
@@ -39,7 +47,7 @@ export function myMemoryTranslate(): TranslationProvider {
     if (body.responseStatus !== 200 || !body.responseData.translatedText) {
       throw new Error(`MyMemory: ${body.responseDetails || body.responseStatus}`);
     }
-    return body.responseData.translatedText;
+    return decodeEntities(body.responseData.translatedText);
   }
 
   return {

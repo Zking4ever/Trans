@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { z } from "zod";
 import { requireUser } from "../auth/routes.js";
 import type { UserStore } from "../auth/users.js";
-import type { Config } from "../config.js";
+import { type Config, joinUrl } from "../config.js";
 import { AppError } from "../errors.js";
 import { isLanguage } from "../languages.js";
 import { CODE_PATTERN, type SessionStore } from "./store.js";
@@ -17,8 +17,6 @@ export function registerSessionRoutes(
   app: FastifyInstance,
   { config, users, sessions }: { config: Config; users: UserStore; sessions: SessionStore }
 ) {
-  const joinUrl = (code: string) => `${config.publicOrigin}/join/${code}`;
-
   const find = (code: string) => {
     const session = CODE_PATTERN.test(code) ? sessions.findByCode(code) : undefined;
     if (!session) {
@@ -35,7 +33,7 @@ export function registerSessionRoutes(
       const { spokenLanguage, asrMethod } = createSchema.parse(request.body);
       const session = sessions.create(user.id, spokenLanguage, asrMethod);
       reply.code(201);
-      return { code: session.code, joinUrl: joinUrl(session.code) };
+      return { code: session.code, joinUrl: joinUrl(config, session.code) };
     }
   );
 
@@ -44,7 +42,7 @@ export function registerSessionRoutes(
     const session = find(request.params.code);
     return {
       code: session.code,
-      joinUrl: joinUrl(session.code),
+      joinUrl: joinUrl(config, session.code),
       status: session.status,
       role: session.ownerId === user.id ? "owner" : "listener",
     };
@@ -53,7 +51,7 @@ export function registerSessionRoutes(
   app.get<{ Params: { code: string } }>("/api/sessions/:code/qr.svg", async (request, reply) => {
     requireUser(request, users);
     const session = find(request.params.code);
-    const svg = await QRCode.toString(joinUrl(session.code), { type: "svg", margin: 1 });
+    const svg = await QRCode.toString(joinUrl(config, session.code), { type: "svg", margin: 1 });
     return reply.type("image/svg+xml").send(svg);
   });
 }

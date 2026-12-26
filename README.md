@@ -1,0 +1,49 @@
+# VoxBridge
+
+Live speech captions, translated for each listener.
+
+- `frontend/` – Next.js app
+- `backend/` – Node API: Google sign-in, sessions, realtime captions, translation (Fastify, Socket.IO, SQLite)
+
+## Run it
+
+```bash
+cd backend
+npm install
+cp .env.example .env   # then add your Google client ID and secret
+npm run dev            # http://127.0.0.1:4000
+
+cd frontend            # in a second terminal
+npm install
+npm run dev            # http://localhost:3000
+```
+
+Always open the app at the address in `PUBLIC_URL`. The frontend forwards `/api` and its
+websocket to the backend, so only the frontend has to be reachable. Set `BACKEND_URL` for the
+frontend if the backend is not on `http://127.0.0.1:4000`.
+
+`backend/.env.example` describes every setting. Backend tests: `npm test`.
+
+## Languages
+
+| | Host with the browser | Host with a speech server | Read translations |
+| --- | --- | --- | --- |
+| Amharic | yes | yes | Google, Claude, MyMemory |
+| Afaan Oromo | no | yes | Google, Claude, MyMemory |
+| Sidama | no | yes | Claude |
+
+Speech servers are set with `ASR_HTTP_URL`. Other languages are in `backend/src/languages.ts`.
+
+## Extending
+
+- **Language:** add a line to `backend/src/languages.ts`.
+- **Speech engine:** implement `AsrAdapter` in `frontend/lib/asr/`, register it in `index.ts`
+  there, and list it in `backend/src/asr/engines.ts`.
+- **Translator:** implement `TranslationProvider` in `backend/src/translation/` and add it to
+  `createProviders()`.
+
+## Going live
+
+- Phones cannot open `localhost`, and browsers only allow the microphone over HTTPS, so share links
+  need a public HTTPS address. Set it as `PUBLIC_URL` and add its callback in Google Cloud.
+- Run one backend process: who is connected is kept in memory.

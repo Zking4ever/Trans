@@ -34,6 +34,8 @@ function SignIn() {
   }, [router, next]);
 
   const handleGoogleSignIn = () => {
+    // The API redirects to Google, which needs a full page load.
+    // eslint-disable-next-line @next/next/no-location-assign-relative-destination
     window.location.assign(`/api/auth/google?returnTo=${encodeURIComponent(next)}`);
   };
 

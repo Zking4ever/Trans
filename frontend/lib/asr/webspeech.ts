@@ -1,11 +1,17 @@
 import type { AsrAdapter } from "./types";
 
 /** TypeScript has no types for SpeechRecognition, so these cover what is used here. */
+interface SpeechResultEvent {
+  results: ArrayLike<
+    ArrayLike<{ transcript: string; confidence: number }> & { isFinal: boolean }
+  >;
+}
+
 interface SpeechRecognitionLike {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
-  onresult: ((event: SpeechRecognitionEvent) => void) | null;
+  onresult: ((event: SpeechResultEvent) => void) | null;
   onerror: ((event: { error: string }) => void) | null;
   onend: (() => void) | null;
   start(): void;

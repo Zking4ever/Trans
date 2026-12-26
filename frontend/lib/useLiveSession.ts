@@ -3,6 +3,7 @@ import { io, type Socket } from "socket.io-client";
 
 export interface SessionState {
   code: string;
+  joinUrl: string;
   ownerName: string;
   status: "waiting" | "live" | "ended";
   spokenLanguage: string;
@@ -135,7 +136,11 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
 
   useEffect(() => {
     if (!enabled) return;
-    const socket = io({ path: "/api/realtime", addTrailingSlash: false });
+    const socket = io({
+      path: "/api/realtime",
+      addTrailingSlash: false,
+      reconnectionDelayMax: 2000,
+    });
     socketRef.current = socket;
 
     socket.on("connect", async () => {

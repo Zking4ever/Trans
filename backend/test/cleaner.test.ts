@@ -30,12 +30,12 @@ describe("TranscriptCleaner", () => {
   it("keeps only what is new when results grow", () => {
     expect(
       push([["hello", 0], ["hello everyone", 300], ["hello everyone welcome to the talk", 900]])
-    ).toEqual(["Hello", "Everyone", "Welcome to the talk"]);
+    ).toEqual(["Hello", "everyone", "welcome to the talk"]);
   });
 
   it("removes the overlap after a recogniser restart", () => {
     expect(push([["we will start with the budget", 0], ["with the budget and then the plan", 4000]]))
-      .toEqual(["We will start with the budget", "And then the plan"]);
+      .toEqual(["We will start with the budget", "and then the plan"]);
   });
 
   it("drops an exact echo but keeps a sentence really said again", () => {

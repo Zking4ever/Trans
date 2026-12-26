@@ -10,7 +10,7 @@ import { VoxLogo } from "@/components/VoxLogo";
 import { ApiError, sendJson, useAppConfig } from "@/lib/api";
 import { resolveEngine } from "@/lib/asr";
 import { useUser } from "@/lib/useUser";
-import { isMicTested, parseSessionCode, useVoxSettings } from "@/lib/voxbridge";
+import { isMicTested, parseSessionCode, useMicTested, useVoxSettings } from "@/lib/voxbridge";
 
 function HomeControlCenter() {
   const router = useRouter();
@@ -21,14 +21,18 @@ function HomeControlCenter() {
   const [message, setMessage] = useState<string | null>(null);
   const [showGuide, setShowGuide] = useState(false);
   const [creating, setCreating] = useState(false);
+  const [needsTest, setNeedsTest] = useState(false);
   const testSection = useRef<HTMLElement>(null);
+
+  const engine =
+    config && resolveEngine(config, settings.asrMethod, settings.spokenLanguage);
+  const micTested = useMicTested(engine?.id, settings.spokenLanguage);
 
   if (userError) return <StatusScreen message={userError} isError />;
   if (!user || !config) return <StatusScreen message="Loading…" />;
 
   const language =
     config.languages.find((l) => l.code === settings.spokenLanguage) ?? config.languages[0];
-  const engine = resolveEngine(config, settings.asrMethod, language.code);
   const canTranslateTo = config.translationTargets.includes(settings.listenerLanguage);
 
   const handleJoin = (e: React.FormEvent) => {
@@ -40,7 +44,7 @@ function HomeControlCenter() {
 
   const handleNewSession = async () => {
     if (!engine || !isMicTested(engine.id, language.code)) {
-      setMessage("Test your microphone first, then start your session.");
+      setNeedsTest(true);
       testSection.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
@@ -131,6 +135,9 @@ function HomeControlCenter() {
       {/* Main Control Center */}
       <main className="flex-1 mx-auto w-full max-w-6xl px-8 py-10 flex flex-col gap-8">
         {message && <Notice>{message}</Notice>}
+        {needsTest && !micTested && (
+          <Notice>Test your microphone first, then start your session.</Notice>
+        )}
 
         {showGuide && (
           <div className="rounded-xl border border-primary-tint bg-surface-container-low p-5 flex items-start justify-between gap-4">

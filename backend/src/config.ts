@@ -47,6 +47,9 @@ const schema = z.object({
 
 export type Config = ReturnType<typeof loadConfig>;
 
+/** The link listeners open. The frontend forwards it to the listener page. */
+export const joinUrl = (config: Config, code: string) => `${config.publicOrigin}/join/${code}`;
+
 export function loadConfig(env: Record<string, string | undefined> = process.env) {
   const parsed = schema.safeParse(env);
   if (!parsed.success) {
