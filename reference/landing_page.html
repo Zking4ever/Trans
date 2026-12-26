@@ -1,0 +1,209 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>VoxBridge — Real-Time Speech &amp; Translation</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#005BBF',
+        'on-primary': '#FFFFFF',
+        'primary-container': '#1A73E8',
+        'on-primary-container': '#FFFFFF',
+        'primary-tint': '#D8E2FF',
+        'on-primary-tint': '#001A41',
+        'secondary': '#475E8C',
+        'on-secondary': '#FFFFFF',
+        'secondary-container': '#B2C9FE',
+        'on-secondary-container': '#15305B',
+        'tertiary': '#9E4300',
+        'on-tertiary': '#FFFFFF',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFDAD6',
+        'on-error-container': '#93000A',
+        'success': '#188038',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F4EA',
+        'on-success-container': '#0D652D',
+        'warning': '#B06000',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FEF7E0',
+        'on-warning-container': '#7A4100',
+        'background': '#F9F9FF',
+        'on-background': '#191C23',
+        'surface': '#F9F9FF',
+        'surface-dim': '#D8D9E3',
+        'surface-container-lowest': '#FFFFFF',
+        'surface-container-low': '#F2F3FD',
+        'surface-container': '#ECEDF7',
+        'surface-container-high': '#E6E8F2',
+        'surface-container-highest': '#E0E2EC',
+        'on-surface': '#191C23',
+        'surface-variant': '#DEE2F2',
+        'on-surface-variant': '#414754',
+        'outline': '#727785',
+        'outline-variant': '#C1C6D6',
+        'inverse-surface': '#2D3038',
+        'inverse-on-surface': '#EFF0FA',
+      },
+      borderRadius: {
+        'sm': '8px',
+        'DEFAULT': '12px',
+        'md': '16px',
+        'lg': '20px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section': '48px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'display': ['"Red Hat Text"', 'sans-serif'],
+        'headline': ['"Red Hat Text"', 'sans-serif'],
+        'title': ['"Radio Canada Big"', 'sans-serif'],
+        'body': ['"Radio Canada Big"', 'sans-serif'],
+        'label': ['"Radio Canada Big"', 'sans-serif'],
+        'mono': ['"Fira Code"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['44px', { lineHeight: '52px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'display-lg-mobile': ['32px', { lineHeight: '40px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-lg': ['28px', { lineHeight: '36px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['22px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-lg': ['18px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '500' }],
+        'body-lg': ['16px', { lineHeight: '26px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '220ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Radio+Canada+Big:wght@400;500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="min-h-[1024px] bg-surface text-on-surface font-body antialiased" data-stitch-vh="min-h-[1024px]===min-h-screen">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <!-- Top Navigation Header -->
+    <header class="w-full border-b border-outline-variant bg-surface-container-lowest">
+      <div class="mx-auto flex h-16 max-w-7xl items-center justify-between px-8">
+        <a href="#" class="flex items-center gap-3 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary rounded-sm">
+          <div class="flex h-9 w-9 items-center justify-center rounded-sm bg-primary-container text-on-primary-container">
+            <span class="material-symbols-outlined text-[22px]" aria-hidden="true">graphic_eq</span>
+          </div>
+          <span class="font-headline text-title-lg text-on-surface" data-design-text-token="title-lg">VoxBridge</span>
+        </a>
+
+        <nav class="flex items-center gap-6" aria-label="Primary navigation">
+          <a href="#about" class="font-body text-label-lg text-on-surface-variant hover:text-on-surface transition-colors duration-state-change" data-design-text-token="label-lg">About</a>
+          <a href="#features" class="font-body text-label-lg text-on-surface-variant hover:text-on-surface transition-colors duration-state-change" data-design-text-token="label-lg">Features</a>
+          <a href="#help" class="font-body text-label-lg text-on-surface-variant hover:text-on-surface transition-colors duration-state-change" data-design-text-token="label-lg">Help</a>
+          <!-- COMPONENT: button-primary -->
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="inline-flex items-center justify-center gap-2 rounded-full bg-primary-container px-6 py-2.5 text-on-primary-container shadow-sm transition-colors duration-state-change ease-state-change hover:bg-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+            <span class="font-body text-label-lg" data-design-text-token="label-lg">Get started</span>
+          </button>
+        </nav>
+      </div>
+    </header>
+
+    <!-- Two-Column Hero -->
+    <main class="flex-1 flex items-center">
+      <div class="mx-auto grid w-full max-w-7xl grid-cols-12 items-center gap-12 px-8 py-12">
+        <!-- Left Column: Video Demonstration -->
+        <section class="col-span-12 lg:col-span-7" aria-label="Product video demonstration">
+          <div class="overflow-hidden rounded-xl border border-outline-variant bg-surface-container-lowest shadow-sm">
+            <div class="relative aspect-video w-full bg-surface-container-low">
+              <img src="https://lh3.googleusercontent.com/aida/ALJJyrDlf8bNhQewsYoKw39SShrAH8lBTi1iwla6fDfA-j8OW0Mvsk_GS9WmkAgUkKx-KehtjF_2YZ3fP0zPItl_DFtEc2KnGR12LPxnTlbIfdKh0MtLB0VvqFGI1V2eCz6OkDDYi5euTIk7IYwRM2RMGg6-N3_aCpBJ-FUoty4JsaCXJu52zt-ydVLLBVLeaKXXzAYjMeELlLPrpOlz3kW42OwAaTwTvxEYjJczmXoOKDFdRNFT3Jz5n_eb4z6F" alt="VoxBridge live speech transcription and multilingual translation demonstration" class="h-full w-full object-cover">
+              <!-- Play Button Overlay -->
+              <div class="absolute inset-0 flex flex-col items-center justify-center bg-on-surface/20">
+                <button type="button" aria-label="Play product demonstration video" class="flex h-16 w-16 items-center justify-center rounded-full bg-primary-container text-on-primary-container shadow-md transition-transform duration-state-change hover:scale-105 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-on-primary">
+                  <span class="material-symbols-outlined text-[32px]" style="font-variation-settings: &#39;FILL&#39; 1;">play_arrow</span>
+                </button>
+              </div>
+              <!-- Video Caption Strip -->
+              <div class="absolute bottom-4 left-4 right-4 flex items-center justify-between gap-4 rounded-md bg-inverse-surface/90 px-4 py-2.5 text-inverse-on-surface">
+                <div class="flex items-center gap-2.5">
+                  <span class="material-symbols-outlined text-[18px] text-primary-tint" aria-hidden="true">subtitles</span>
+                  <span class="font-body text-body-md" data-design-text-token="body-md">Live Demo: Real-time English speech to Spanish &amp; Japanese captions</span>
+                </div>
+                <span class="font-mono text-mono-md tabular-nums" data-design-text-token="mono-md">01:42</span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Column: Product Introduction & Get Started -->
+        <section class="col-span-12 lg:col-span-5 flex flex-col items-start gap-6">
+          <div class="inline-flex items-center gap-2 rounded-full bg-primary-tint px-3.5 py-1.5 text-on-primary-tint">
+            <span class="material-symbols-outlined text-[16px]" aria-hidden="true">translate</span>
+            <span class="font-body text-label-sm" data-design-text-token="label-sm">Browser-native live transcription</span>
+          </div>
+
+          <h1 class="font-headline text-display-lg text-on-surface text-balance" data-design-text-token="display-lg">
+            Your Speech. In Any Language.
+          </h1>
+
+          <p class="font-body text-body-lg text-on-surface-variant text-pretty max-w-prose" data-design-text-token="body-lg">
+            Host or join live speaking sessions with instant speech recognition and multi-language translation right in your browser. Test ASR engines before you go live and keep every listener in sync.
+          </p>
+
+          <div class="flex flex-wrap items-center gap-4 pt-2">
+            <!-- COMPONENT: button-with-icon -->
+            <button data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-2.5 rounded-full bg-primary-container px-7 py-3.5 text-on-primary-container shadow-sm transition-colors duration-state-change ease-state-change hover:bg-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              <span class="font-body text-label-lg" data-design-text-token="label-lg">Get started</span>
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">arrow_forward</span>
+            </button>
+
+            <button data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-2 rounded-full border border-outline-variant bg-surface-container-lowest px-6 py-3.5 text-primary transition-colors duration-state-change ease-state-change hover:bg-primary-tint hover:text-on-primary-tint focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary">
+              <span class="material-symbols-outlined text-[20px]" aria-hidden="true">play_circle</span>
+              <span class="font-body text-label-lg" data-design-text-token="label-lg">Watch demo</span>
+            </button>
+          </div>
+
+          <div class="mt-2 flex items-center gap-6 border-t border-outline-variant pt-6 w-full">
+            <div class="flex items-center gap-2 text-on-surface-variant">
+              <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">check_circle</span>
+              <span class="font-body text-body-md" data-design-text-token="body-md">40+ target languages</span>
+            </div>
+            <div class="flex items-center gap-2 text-on-surface-variant">
+              <span class="material-symbols-outlined text-[18px] text-success" aria-hidden="true">check_circle</span>
+              <span class="font-body text-body-md" data-design-text-token="body-md">Testable browser ASR</span>
+            </div>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+
+</body></html>
