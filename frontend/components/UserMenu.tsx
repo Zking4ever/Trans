@@ -9,7 +9,7 @@ export function UserMenu({ user }: { user: User }) {
   const router = useRouter();
 
   const signOut = async () => {
-    await api("/api/auth/logout", { method: "POST" }).catch(() => {});
+    await api.post("/auth/logout").catch(() => {});
     router.push("/");
   };
 

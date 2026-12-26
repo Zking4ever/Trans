@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Waveform } from "@/components/Waveform";
-import { sendJson, type AsrEngine, type Language } from "@/lib/api";
+import { api, type AsrEngine, type Language } from "@/lib/api";
 import { getAdapter, type Recognizer } from "@/lib/asr";
 import { markMicTested, useMicTested } from "@/lib/voxbridge";
 
@@ -38,13 +38,13 @@ export function MicTest({ engine, language }: { engine: AsrEngine; language: Lan
     await current.stop();
 
     const heard = results.current;
-    const cleaned = await sendJson<{ text: string }>("POST", "/api/speech/clean", {
-      language: language.code,
-      results: heard,
-    }).catch(() => ({ text: heard.join(" ").trim() }));
+    const cleaned = await api
+      .post<{ text: string }>("/speech/clean", { language: language.code, results: heard })
+      .then(({ data }) => data.text)
+      .catch(() => heard.join(" ").trim());
 
-    setText(cleaned.text);
-    if (cleaned.text) markMicTested(engine.id, language.code);
+    setText(cleaned);
+    if (cleaned) markMicTested(engine.id, language.code);
     else {
       // Some browsers stay silent instead of saying they lack a language such as am-ET.
       setError(

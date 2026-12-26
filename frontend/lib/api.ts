@@ -1,3 +1,4 @@
+import axios, { type AxiosError } from "axios";
 import { useEffect, useState } from "react";
 
 export interface Language {
@@ -35,25 +36,26 @@ export class ApiError extends Error {
   }
 }
 
-export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
-  const response = await fetch(path, init).catch(() => null);
-  const body = await response?.json().catch(() => null);
-  if (!response || !body) {
-    throw new ApiError(
-      response?.status ?? 0,
-      "Can't reach the VoxBridge server. Check that it is running and try again."
-    );
-  }
-  if (!response.ok) throw new ApiError(response.status, body.message);
-  return body as T;
-}
+/**
+ * Every backend address starts here. It stays on this site, and next.config.ts
+ * forwards it to BACKEND_URL, because sign-in cookies only work on one address.
+ */
+export const API_BASE_URL = "/api";
 
-export const sendJson = <T>(method: string, path: string, data: unknown) =>
-  api<T>(path, {
-    method,
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(data),
-  });
+/** The shared client for backend calls. Failures are always an `ApiError`. */
+export const api = axios.create({ baseURL: API_BASE_URL });
+
+api.interceptors.response.use(undefined, async (error: AxiosError) => {
+  if (axios.isCancel(error)) throw error;
+  let body: unknown = error.response?.data;
+  // Requests for audio get their error message as a Blob too.
+  if (body instanceof Blob) body = await body.text().then(JSON.parse).catch(() => null);
+  const message = (body as { message?: string } | null | undefined)?.message;
+  throw new ApiError(
+    error.response?.status ?? 0,
+    message ?? "Can't reach the VoxBridge server. Check that it is running and try again."
+  );
+});
 
 let configRequest: Promise<AppConfig> | null = null;
 
@@ -61,7 +63,7 @@ let configRequest: Promise<AppConfig> | null = null;
 export function useAppConfig(): AppConfig | null {
   const [config, setConfig] = useState<AppConfig | null>(null);
   useEffect(() => {
-    configRequest ??= api<AppConfig>("/api/config");
+    configRequest ??= api.get<AppConfig>("/config").then(({ data }) => data);
     configRequest.then(setConfig, () => {
       configRequest = null;
     });

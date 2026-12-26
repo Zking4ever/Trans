@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { API_BASE_URL } from "@/lib/api";
 
 export function SharePanel({ code, joinUrl }: { code: string; joinUrl: string }) {
   const [copied, setCopied] = useState<string | null>(null);
@@ -42,7 +43,7 @@ export function SharePanel({ code, joinUrl }: { code: string; joinUrl: string })
       {/* An SVG from our own API: next/image has nothing to optimise. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
-        src={`/api/sessions/${code}/qr.svg`}
+        src={`${API_BASE_URL}/sessions/${code}/qr.svg`}
         alt="QR code that opens this session"
         className="h-40 w-40 shrink-0"
       />

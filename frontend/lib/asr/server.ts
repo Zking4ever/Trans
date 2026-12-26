@@ -1,4 +1,4 @@
-import { api, ApiError } from "../api";
+import { api, type ApiError } from "../api";
 import type { AsrAdapter } from "./types";
 
 const CHECK_MS = 100;
@@ -32,12 +32,12 @@ export const serverSpeech = (engineId: string): AsrAdapter => ({
       onInterim("…");
       uploads = uploads.then(async () => {
         try {
-          const { text } = await api<{ text: string }>(
-            `/api/speech/transcribe?engine=${engineId}&language=${language.code}`,
-            { method: "POST", headers: { "Content-Type": clip.type }, body: clip }
-          );
+          const { data } = await api.post<{ text: string }>("/speech/transcribe", clip, {
+            params: { engine: engineId, language: language.code },
+            headers: { "Content-Type": clip.type },
+          });
           onInterim("");
-          if (text.trim()) onFinal(text);
+          if (data.text.trim()) onFinal(data.text);
         } catch (error) {
           fail((error as ApiError).message);
         }

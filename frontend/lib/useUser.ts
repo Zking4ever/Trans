@@ -22,8 +22,8 @@ export function useUser(): { user: User | null; error: string | null } {
 
   useEffect(() => {
     let current = true;
-    api<User>("/api/me").then(
-      (me) => {
+    api.get<User>("/me").then(
+      ({ data: me }) => {
         if (!current) return;
         const { spokenLanguage, listenerLanguage, asrMethod } = me;
         applyAccountSettings({ spokenLanguage, listenerLanguage, asrMethod });

@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { sendJson } from "./api";
+import { api } from "./api";
 
 export interface VoxSettings {
   spokenLanguage: string;
@@ -75,7 +75,7 @@ export function useVoxSettings(): [VoxSettings, (patch: Partial<VoxSettings>) =>
   const updateSettings = (patch: Partial<VoxSettings>) => {
     settingsStore.set({ ...settingsStore.get(), ...patch });
     // The change already works on this device; saving it to the account can fail quietly.
-    sendJson("PATCH", "/api/me", patch).catch(() => {});
+    api.patch("/me", patch).catch(() => {});
   };
   return [settings, updateSettings];
 }

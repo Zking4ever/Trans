@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ApiError } from "./api";
+import { api } from "./api";
 import type { Segment } from "./useLiveSession";
 
 const languageOf = (voice: SpeechSynthesisVoice) => voice.lang.split(/[-_]/)[0].toLowerCase();
@@ -88,13 +88,11 @@ function serverReader(
   let queue = Promise.resolve();
 
   const load = async (segmentId: number) => {
-    const response = await fetch(
-      `/api/sessions/${sessionCode}/captions/${segmentId}/speech?language=${language}`,
-      { signal }
+    const { data } = await api.get<Blob>(
+      `/sessions/${sessionCode}/captions/${segmentId}/speech`,
+      { params: { language }, responseType: "blob", signal }
     );
-    if (response.ok) return response.blob();
-    const body = await response.json().catch(() => null);
-    throw new ApiError(response.status, body?.message ?? "The voice could not be loaded.");
+    return data;
   };
 
   return {

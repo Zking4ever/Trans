@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
+import { API_BASE_URL } from "./api";
 
 export interface SessionState {
   code: string;
@@ -137,7 +138,7 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
   useEffect(() => {
     if (!enabled) return;
     const socket = io({
-      path: "/api/realtime",
+      path: `${API_BASE_URL}/realtime`,
       addTrailingSlash: false,
       reconnectionDelayMax: 2000,
     });

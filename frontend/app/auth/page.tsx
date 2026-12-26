@@ -4,7 +4,7 @@ import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { VoxLogo } from "@/components/VoxLogo";
 import { StatusScreen } from "@/components/StatusScreen";
-import { api } from "@/lib/api";
+import { api, API_BASE_URL } from "@/lib/api";
 
 const ERRORS: Record<string, string> = {
   cancelled: "Sign-in was cancelled. Try again when you are ready.",
@@ -27,7 +27,7 @@ function SignIn() {
 
   // Someone already signed in has nothing to do here.
   useEffect(() => {
-    api("/api/me").then(
+    api.get("/me").then(
       () => router.replace(next),
       () => {}
     );
@@ -36,7 +36,7 @@ function SignIn() {
   const handleGoogleSignIn = () => {
     // The API redirects to Google, which needs a full page load.
     // eslint-disable-next-line @next/next/no-location-assign-relative-destination
-    window.location.assign(`/api/auth/google?returnTo=${encodeURIComponent(next)}`);
+    window.location.assign(`${API_BASE_URL}/auth/google?returnTo=${encodeURIComponent(next)}`);
   };
 
   return (

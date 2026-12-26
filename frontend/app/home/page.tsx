@@ -7,7 +7,7 @@ import { Notice } from "@/components/Notice";
 import { StatusScreen } from "@/components/StatusScreen";
 import { UserMenu } from "@/components/UserMenu";
 import { VoxLogo } from "@/components/VoxLogo";
-import { ApiError, sendJson, useAppConfig } from "@/lib/api";
+import { api, type ApiError, useAppConfig } from "@/lib/api";
 import { useEngine } from "@/lib/asr";
 import { useUser } from "@/lib/useUser";
 import { isMicTested, parseSessionCode, useMicTested, useVoxSettings } from "@/lib/voxbridge";
@@ -49,11 +49,11 @@ function HomeControlCenter() {
     }
     setCreating(true);
     try {
-      const { code } = await sendJson<{ code: string }>("POST", "/api/sessions", {
+      const { data } = await api.post<{ code: string }>("/sessions", {
         spokenLanguage: language.code,
         asrMethod: settings.asrMethod,
       });
-      router.push(`/session/owner?code=${code}`);
+      router.push(`/session/owner?code=${data.code}`);
     } catch (error) {
       setMessage((error as ApiError).message);
       setCreating(false);
