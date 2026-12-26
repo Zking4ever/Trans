@@ -150,3 +150,53 @@ it("refuses connections that are signed out or from another website", async () =
   const { cookie } = server.signIn("user");
   await next(server.connect(cookie, "https://evil.test"), "connect_error");
 });
+
+it("voices a caption once for everyone in the session, and for nobody else", async () => {
+  const spoken: string[] = [];
+  let fail = true;
+  server = await startApp({
+    translationProviders: [fake("only")],
+    voice: {
+      languages: ["am"],
+      speak: async (text, language) => {
+        spoken.push(`${language} ${text}`);
+        if (fail) throw new Error("down");
+        return Buffer.from("mp3");
+      },
+    },
+  });
+  const hostUser = server.signIn("host");
+  const guests = [server.signIn("sara"), server.signIn("tola")];
+  const code = await createSession(hostUser.cookie);
+  const host = server.connect(hostUser.cookie);
+  await host.emitWithAck("session:join", { code, language: "en" });
+  const sockets = guests.map((guest) => server.connect(guest.cookie));
+  for (const socket of sockets) await socket.emitWithAck("session:join", { code, language: "am" });
+  await host.emitWithAck("host:start");
+  const translated = next<{ segmentId: number }>(sockets[0]!, "transcript:translation");
+  await host.emitWithAck("speech:final", { text: "hello" });
+  const { segmentId } = await translated;
+
+  const listen = (cookie: string, language = "am", id = segmentId) =>
+    server.app.inject({
+      url: `/api/sessions/${code}/captions/${id}/speech?language=${language}`,
+      headers: { cookie },
+    });
+
+  // A failure is not remembered.
+  expect((await listen(guests[0]!.cookie)).statusCode).toBe(500);
+  fail = false;
+  spoken.length = 0;
+
+  const clips = await Promise.all(guests.map((guest) => listen(guest.cookie)));
+  for (const clip of clips) {
+    expect(clip.headers["content-type"]).toBe("audio/mpeg");
+    expect(clip.body).toBe("mp3");
+  }
+  expect(spoken).toEqual(["am [am] Hello"]);
+
+  expect((await listen(server.signIn("stranger").cookie)).statusCode).toBe(403);
+  expect((await listen(guests[0]!.cookie, "om")).statusCode).toBe(501);
+  expect((await listen(guests[0]!.cookie, "am", 9999)).statusCode).toBe(404);
+  expect((await listen(guests[0]!.cookie, "am", -1)).statusCode).toBe(400);
+});

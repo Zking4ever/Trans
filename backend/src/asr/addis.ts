@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { addisPost, AddisError } from "../addis.js";
-import { AppError } from "../errors.js";
+import { addisFailure, addisPost } from "../addis.js";
 import type { ServerAsr } from "./engines.js";
 
 const responseSchema = z.object({ data: z.object({ text: z.string() }) });
@@ -18,14 +17,7 @@ export function addisAsr(apiKey: string): ServerAsr {
         const response = await addisPost(apiKey, `/scribe/transcribe?${query}`, form, 30_000);
         return responseSchema.parse(response).data.text;
       } catch (error) {
-        const status = error instanceof AddisError ? error.status : 0;
-        const message =
-          status === 401 || status === 403
-            ? "Addis AI did not accept the server's API key."
-            : status === 402
-              ? "The Addis AI account has run out of credit."
-              : "Addis AI could not process the audio. Try again.";
-        throw new AppError(502, "asr_failed", message, { cause: error });
+        throw addisFailure(error, "asr_failed", "Addis AI could not process the audio. Try again.");
       }
     },
   };

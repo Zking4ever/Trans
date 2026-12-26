@@ -18,12 +18,15 @@ import { SessionStore } from "./sessions/store.js";
 import { TranscriptCleaner } from "./text/cleaner.js";
 import { createProviders, Translator } from "./translation/translator.js";
 import type { TranslationProvider } from "./translation/types.js";
+import { addisVoice } from "./voice/addis.js";
+import { CaptionVoice, type VoiceProvider } from "./voice/captionVoice.js";
 
 /** Outside services, replaceable in tests. */
 export interface Services {
   google?: GoogleSignIn | null;
   translationProviders?: TranslationProvider[];
   serverEngines?: ServerEngines;
+  voice?: VoiceProvider;
 }
 
 const language = z.string().refine(isLanguage, "Unknown language");
@@ -40,6 +43,9 @@ export async function buildApp(
   const sessions = new SessionStore(db);
   const google = services.google === undefined ? createGoogleSignIn(config) : services.google;
   const serverEngines = services.serverEngines ?? createServerEngines(config);
+  const voice = new CaptionVoice(
+    services.voice ?? (config.ADDIS_API_KEY ? addisVoice(config.ADDIS_API_KEY) : null)
+  );
   const translator = new Translator(
     services.translationProviders ?? createProviders(config),
     app.log
@@ -85,10 +91,11 @@ export async function buildApp(
     })),
     translationTargets: translator.availableTargets(),
     engines: listEngines(serverEngines),
+    voices: voice.languages,
   }));
 
   registerAuthRoutes(app, { config, users, google });
-  registerSessionRoutes(app, { config, users, sessions });
+  registerSessionRoutes(app, { config, users, sessions, voice });
 
   /** Lets the microphone test show exactly what listeners would get. */
   app.post("/api/speech/clean", async (request) => {

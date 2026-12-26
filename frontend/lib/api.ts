@@ -22,6 +22,8 @@ export interface AppConfig {
   /** Languages the server can translate into with the providers it has. */
   translationTargets: string[];
   engines: AsrEngine[];
+  /** Languages the server can read captions aloud in. */
+  voices: string[];
 }
 
 export class ApiError extends Error {

@@ -32,7 +32,9 @@ frontend if the backend is not on `http://127.0.0.1:4000`.
 | Afaan Oromo | no | yes | Addis AI, Google, Claude, MyMemory |
 | Sidama | no | yes | Addis AI, Claude |
 
-`ADDIS_API_KEY` turns on Addis AI for speech and translation. The "Auto" speech method uses the
+`ADDIS_API_KEY` turns on Addis AI for speech, translation and voices. "Listen" uses the device's own
+voice when it has one and an Addis AI voice otherwise. Each caption is voiced once per language,
+however many people listen, and only while someone is listening. The "Auto" speech method uses the
 browser where it knows the language and Addis AI otherwise. Your own speech server can be added
 with `ASR_HTTP_URL`. A pair no translator offers, such as French to Sidama, goes through English.
 

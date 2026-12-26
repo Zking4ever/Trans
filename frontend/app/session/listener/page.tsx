@@ -3,13 +3,14 @@
 import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Elapsed } from "@/components/Elapsed";
+import { Notice } from "@/components/Notice";
 import { StatusScreen } from "@/components/StatusScreen";
 import { UserMenu } from "@/components/UserMenu";
 import { VoxLogo } from "@/components/VoxLogo";
 import { Waveform } from "@/components/Waveform";
 import { useAppConfig } from "@/lib/api";
 import { useLiveSession } from "@/lib/useLiveSession";
-import { useHasVoice, useReadAloud } from "@/lib/useSpeech";
+import { unlockAudio, useHasVoice, useReadAloud } from "@/lib/useSpeech";
 import { useUser } from "@/lib/useUser";
 import { useVoxSettings } from "@/lib/voxbridge";
 
@@ -28,9 +29,15 @@ function SessionListenerContent() {
   const { session, role, request, handRaised } = live;
 
   const [readAloud, setReadAloud] = useState(false);
-  const hasVoice = useHasVoice(language);
+  const hasDeviceVoice = useHasVoice(language);
+  const hasVoice = hasDeviceVoice || Boolean(config?.voices.includes(language));
   const isListening = readAloud && hasVoice;
-  useReadAloud(isListening, live.segments, language);
+  const voiceError = useReadAloud(
+    isListening,
+    live.segments,
+    language,
+    hasDeviceVoice ? null : sessionCode
+  );
 
   // Hosts who open their own share link belong on the host page.
   useEffect(() => {
@@ -109,12 +116,15 @@ function SessionListenerContent() {
               id="btn-listen"
               type="button"
               aria-pressed={isListening}
-              onClick={() => setReadAloud((on) => !on)}
+              onClick={() => {
+                unlockAudio();
+                setReadAloud((on) => !on);
+              }}
               disabled={!hasVoice}
               title={
                 hasVoice
                   ? "Read the captions aloud"
-                  : "This device has no voice for the selected language"
+                  : "There is no voice for the selected language"
               }
               className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 disabled:opacity-50 disabled:cursor-not-allowed transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
                 isListening
@@ -172,6 +182,7 @@ function SessionListenerContent() {
               <span className="font-body text-label-lg">Leave</span>
             </button>
           </div>
+          {voiceError && <Notice>{voiceError}</Notice>}
         </section>
 
 

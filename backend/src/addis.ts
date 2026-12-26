@@ -1,5 +1,6 @@
 /** Addis AI (https://docs.addisassistant.com): speech and translation for Ethiopian languages. */
 import { z } from "zod";
+import { AppError } from "./errors.js";
 
 const BASE_URL = "https://api.addisassistant.com/api/v1";
 const RETRY_AFTER_MS = 1000;
@@ -14,6 +15,18 @@ export class AddisError extends Error {
   ) {
     super(`Addis AI: ${message} (${status} ${code})`);
   }
+}
+
+/** Turns a failure into a message people can act on. */
+export function addisFailure(error: unknown, code: string, fallback: string): AppError {
+  const status = error instanceof AddisError ? error.status : 0;
+  const message =
+    status === 401 || status === 403
+      ? "Addis AI did not accept the server's API key."
+      : status === 402
+        ? "The Addis AI account has run out of credit."
+        : fallback;
+  return new AppError(502, code, message, { cause: error });
 }
 
 /** Sends a POST request, trying once more when Addis AI is briefly busy. */

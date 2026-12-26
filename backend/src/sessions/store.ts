@@ -134,6 +134,19 @@ export class SessionStore {
     return rows.reverse();
   }
 
+  /** A caption's text in `language`, whether spoken in it or translated into it. */
+  findCaption(sessionId: string, segmentId: number, language: string): string | undefined {
+    return this.db
+      .prepare(
+        `SELECT CASE WHEN g.language = @language THEN g.text ELSE t.text END
+         FROM segments g
+         LEFT JOIN translations t ON t.segment_id = g.id AND t.language = @language
+         WHERE g.id = @segmentId AND g.session_id = @sessionId`
+      )
+      .pluck()
+      .get({ sessionId, segmentId, language }) as string | undefined;
+  }
+
   saveTranslation(segmentId: number, language: string, text: string, provider: string): void {
     this.db
       .prepare(

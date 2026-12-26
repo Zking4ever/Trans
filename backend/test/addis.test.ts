@@ -4,6 +4,7 @@ import { getLanguage } from "../src/languages.js";
 import { addisTranslate } from "../src/translation/addis.js";
 import { Translator } from "../src/translation/translator.js";
 import type { TranslationProvider } from "../src/translation/types.js";
+import { addisVoice } from "../src/voice/addis.js";
 
 const reply = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const failure = (code: string) => ({ status: "error", error: { code, message: code } });
@@ -62,4 +63,24 @@ it("goes through English when no provider has the pair", async () => {
     text: "sid(en(bonjour))",
     provider: "google+addis",
   });
+});
+
+it("makes a voice clip and downloads it", async () => {
+  const mock = stubFetch(
+    reply(200, { data: { audio_url: "https://files.example/clip.mp3" } }),
+    new Response("mp3 bytes")
+  );
+  const audio = await addisVoice("sk_test").speak("Keere", "sid", "caption-1");
+  expect(audio.toString()).toBe("mp3 bytes");
+  const [url, init] = mock.mock.calls[0]!;
+  expect(url).toBe("https://api.addisassistant.com/api/v1/voice/generations");
+  expect(JSON.parse(init?.body as string)).toEqual({
+    text: "Keere",
+    voice_id: "sid-tigist",
+    language: "sid",
+    output_format: "mp3_44100",
+    client_request_id: "caption-1",
+  });
+  // The signed address belongs to another host, which must not see the key.
+  expect(mock.mock.calls[1]![1]?.headers).toBeUndefined();
 });
