@@ -2,6 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { CaptionBox, TextSizeButtons } from "@/components/CaptionBox";
+import { CaptionText } from "@/components/CaptionText";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Elapsed } from "@/components/Elapsed";
 import { LanguageMenu } from "@/components/LanguageMenu";
@@ -189,7 +191,7 @@ function SessionOwnerContent() {
             className="flex-1 sm:p-7 flex flex-col gap-6"
           >
             {notice && <Notice>{notice}</Notice>}
-            {(showShare || session.status === "waiting") && (
+            {showShare && (
               <SharePanel code={session.code} joinUrl={session.joinUrl} />
             )}
 
@@ -208,9 +210,12 @@ function SessionOwnerContent() {
                   </p>
                 </div>
               </div>
-              <span className="font-mono text-mono-md text-on-surface-variant tabular-nums">
-                <Elapsed from={session.startedAt} until={session.endedAt} />
-              </span>
+              <div className="ml-auto flex items-center gap-3">
+                <span className="font-mono text-mono-md text-on-surface-variant tabular-nums">
+                  <Elapsed from={session.startedAt} until={session.endedAt} />
+                </span>
+                <TextSizeButtons />
+              </div>
             </div>
 
             {/* Large Transcription Stream */}
@@ -223,55 +228,40 @@ function SessionOwnerContent() {
                     {t("owner.noEngine", { language: languageName(language.code) })}
                   </Notice>
                 )}
-                {live.segments.map((seg) => (
-                  <div key={seg.id} className="flex flex-col gap-1.5">
-                    <span className="font-mono text-mono-md text-on-surface-variant tabular-nums">
-                      {new Date(seg.createdAt).toLocaleTimeString()} · {seg.speaker}
-                    </span>
-                    <p
-                      dir="auto"
-                      lang={seg.language}
-                      className="font-body text-body-lg text-on-surface-variant leading-relaxed"
-                    >
-                      {seg.text}
-                    </p>
-                    {seg.language !== session.spokenLanguage &&
-                      (seg.translation || seg.translationFailed) && (
-                        <p
-                          dir="auto"
-                          lang={session.spokenLanguage}
-                          className="font-body text-body-lg text-on-surface leading-relaxed"
-                        >
-                          {seg.translation ?? t("session.translationFailed")}
-                        </p>
-                      )}
-                  </div>
-                ))}
-                {(speaking || guest) && (
-                  <div
-                    ref={(element) => element?.scrollIntoView({ block: "nearest" })}
-                    className="rounded-lg bg-surface-container-low p-5 flex flex-col gap-2"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-mono text-mono-md text-primary">
-                        {guest ? guest.name : t("session.live")}
-                      </span>
-                      <span className="font-body text-label-sm text-success">
-                        {t("owner.streaming", { count: listenerCount })}
-                      </span>
-                    </div>
-                    <p
-                      dir="auto"
-                      lang={guest?.language ?? language.code}
-                      className="font-body text-title-lg text-on-surface leading-relaxed"
-                    >
-                      {live.interim ||
-                        (guest && !guest.micOn
-                          ? t("owner.waitingMic", { name: guest.name })
-                          : t("session.listening"))}
-                    </p>
-                  </div>
-                )}
+                <CaptionBox
+                  label={t("owner.title")}
+                  footer={
+                    (speaking || guest) && (
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 font-body text-label-sm">
+                        <span className="text-on-surface-variant">
+                          {guest && !guest.micOn
+                            ? t("owner.waitingMic", { name: guest.name })
+                            : t("session.listening")}
+                        </span>
+                        <span className="text-success">
+                          {t("owner.streaming", { count: listenerCount })}
+                        </span>
+                      </div>
+                    )
+                  }
+                >
+                  {live.segments.length === 0 && !live.interim ? (
+                    <p className="text-on-surface-variant">{t("listener.captionsHere")}</p>
+                  ) : (
+                    <CaptionText
+                      segments={live.segments}
+                      hostName={session.ownerName}
+                      interim={{
+                        speaker: guest?.name ?? session.ownerName,
+                        language: guest?.language ?? session.spokenLanguage,
+                        interim: live.interim,
+                      }}
+                      show="both"
+                      language={session.spokenLanguage}
+                      live={isLive && live.connected}
+                    />
+                  )}
+                </CaptionBox>
               </div>
             )}
           </section>

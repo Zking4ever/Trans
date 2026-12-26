@@ -119,7 +119,6 @@ const messages: Record<keyof typeof en, string> = {
   "listener.micGiven": "Keesseessichi mikiroofoonete uyihe. Maassa'e hasaawate fani.",
   "listener.captions": "Heeshshote kishshishsha",
   "listener.original": "Umikki dubbo",
-  "listener.originalBadge": "Hanafote · {language}",
   "listener.nothingSaid": "Konni gambooshshira mitturuno di-yeenoonni.",
   "listener.captionsHere": "Maakkishshaanu konneenni leeltanno.",
   "listener.translated": "Tirunye",
@@ -183,6 +182,10 @@ const messages: Record<keyof typeof en, string> = {
   "error.voice_unavailable": "Konni afiira huuro dino.",
   "error.addis_key": "Addis AI seerveru kiiye di-adhino.",
   "error.addis_credit": "Addis AI herishiishira kirediitte goofino.",
+  "caption.smaller": "Shiima borro",
+  "caption.larger": "Roore lowo borro",
+  "caption.height": "Gofunni xuma dillaali",
+  "caption.latest": "Haarrenyu qaallawa marro",
 };
 
 export default messages;

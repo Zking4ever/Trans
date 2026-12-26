@@ -117,7 +117,6 @@ const messages = {
   "listener.micGiven": "The host gave you the microphone. Turn it on to speak.",
   "listener.captions": "Live captions",
   "listener.original": "Original speech",
-  "listener.originalBadge": "Original · {language}",
   "listener.nothingSaid": "Nothing was said in this session.",
   "listener.captionsHere": "Captions will appear here.",
   "listener.translated": "Translation",
@@ -181,6 +180,10 @@ const messages = {
   "error.voice_unavailable": "There is no voice for this language.",
   "error.addis_key": "Addis AI did not accept the server's key.",
   "error.addis_credit": "The Addis AI account has run out of credit.",
+  "caption.smaller": "Smaller text",
+  "caption.larger": "Larger text",
+  "caption.height": "Drag to change the height",
+  "caption.latest": "Go to the newest words",
 };
 
 export default messages;

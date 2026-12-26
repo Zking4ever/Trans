@@ -118,7 +118,6 @@ const messages: Record<keyof typeof en, string> = {
   "listener.micGiven": "Qopheessaan maayikiroofoonii siif kenneera. Dubbachuuf bani.",
   "listener.captions": "Barreeffama kallattii",
   "listener.original": "Dubbii jalqabaa",
-  "listener.originalBadge": "Jalqabaa · {language}",
   "listener.nothingSaid": "Walgahii kana keessatti wanti dubbatame hin jiru.",
   "listener.captionsHere": "Barreeffamni asitti mul'ata.",
   "listener.translated": "Hiikkaa",
@@ -182,6 +181,10 @@ const messages: Record<keyof typeof en, string> = {
   "error.voice_unavailable": "Afaan kanaaf sagaleen hin jiru.",
   "error.addis_key": "Addis AI furtuu sarvaraa hin fudhanne.",
   "error.addis_credit": "Herregni Addis AI dhumeera.",
+  "caption.smaller": "Barreeffama xiqqeessi",
+  "caption.larger": "Barreeffama guddisi",
+  "caption.height": "Olka'iinsa jijjiiruuf harkisi",
+  "caption.latest": "Gara jechoota haaraatti deemi",
 };
 
 export default messages;

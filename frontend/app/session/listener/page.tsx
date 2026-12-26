@@ -2,6 +2,8 @@
 
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { CaptionBox, TextSizeButtons } from "@/components/CaptionBox";
+import { CaptionText } from "@/components/CaptionText";
 import { Elapsed } from "@/components/Elapsed";
 import { LanguageMenu } from "@/components/LanguageMenu";
 import { Notice } from "@/components/Notice";
@@ -18,9 +20,6 @@ import { useLiveSession } from "@/lib/useLiveSession";
 import { unlockAudio, useHasVoice, useReadAloud } from "@/lib/useSpeech";
 import { useUser } from "@/lib/useUser";
 import { useVoxSettings } from "@/lib/voxbridge";
-
-/** Captions kept on screen, newest last. */
-const VISIBLE_SEGMENTS = 4;
 
 function SessionListenerContent() {
   const router = useRouter();
@@ -116,11 +115,12 @@ function SessionListenerContent() {
         : speaking
           ? t("session.live")
           : t("session.hostLost");
-  const segments = ended ? live.segments : live.segments.slice(-VISIBLE_SEGMENTS);
-  const captionClass = (isLatest: boolean) =>
-    `font-body text-body-lg leading-relaxed ${
-      isLatest || ended ? "text-on-surface" : "text-on-surface-variant"
-    }`;
+  const captions = {
+    segments: live.segments,
+    hostName: session.ownerName,
+    language,
+    live: !ended && live.connected,
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-surface text-on-surface">
@@ -145,9 +145,9 @@ function SessionListenerContent() {
       </header>
 
       {/* Main Listener Stage */}
-      <main className="flex-1 mx-auto w-full max-w-6xl px-4 py-4 sm:py-8 flex flex-col lg:flex-row lg:justify-between gap-6">
+      <main className="flex-1 mx-auto w-full max-w-7xl px-4 py-4 sm:px-8 sm:py-6 flex flex-col gap-6">
         {/* 1. Bottom Control Group: Listen, Raise Hand, Stop (Google Meet-style Dock) */}
-        <section className="flex flex-col items-stretch lg:items-start sm:p-2 gap-6 lg:gap-20 lg:pt-10">
+        <section className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
             {/* Language Selector at the Top */}
             <div className="flex flex-col gap-2">
               <label htmlFor="listener-language">
@@ -279,10 +279,10 @@ function SessionListenerContent() {
         </section>
 
 
-        {/* 2. Visually Prominent Waveform && Two Stacked Text Panels:*/}
+        {/* 2. Visually Prominent Waveform && Original and Translation, side by side on large screens */}
         <section
           aria-label={t("listener.captions")}
-          className="w-full lg:max-w-2xl rounded-xl sm:px-2 lg:px-8 py-4 sm:py-7 flex flex-col items-center gap-3"
+          className="w-full flex flex-col items-center gap-4"
         >
           <div className="flex w-full flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <div className="flex items-center gap-2">
@@ -292,6 +292,7 @@ function SessionListenerContent() {
                   : t("session.speaker", { name: guest?.name ?? session.ownerName })}
               </span>
             </div>
+            <div className="ml-auto flex items-center gap-3">
             <span
               role="status"
               className="font-body text-label-sm text-on-surface-variant tabular-nums"
@@ -304,6 +305,8 @@ function SessionListenerContent() {
                 </>
               )}
             </span>
+            <TextSizeButtons />
+            </div>
           </div>
 
           {/* Phones need the space for captions. */}
@@ -311,10 +314,11 @@ function SessionListenerContent() {
             <Waveform variant="prominent" active={speaking && live.interim !== ""} />
           </div>
 
-          <div className="flex w-full flex-col gap-4 flex-1">
-            {/* Original Speech Transcription (Appears First) */}
-              <article className="py-2 sm:py-6 flex flex-col gap-3">
-                <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+          <div className="grid w-full grid-cols-1 gap-4 lg:grid-cols-2">
+            <CaptionBox
+              label={t("listener.original")}
+              header={
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <div className="flex items-center gap-2">
                     <span
                       className="material-symbols-outlined shrink-0 text-[20px] text-on-surface-variant"
@@ -327,39 +331,32 @@ function SessionListenerContent() {
                     </h2>
                   </div>
                   <span className="rounded-full bg-surface-container-low px-3 py-1 font-body text-label-sm text-on-surface-variant">
-                    {t("listener.originalBadge", { language: languageName(originalLanguage) })}
+                    {languageName(originalLanguage)}
                   </span>
-                </header>
-                {segments.map((segment, index) => (
-                  <p
-                    key={segment.id}
-                    dir="auto"
-                    lang={segment.language}
-                    className={captionClass(index === segments.length - 1 && !live.interim)}
-                  >
-                    {segment.speaker !== (segments[index - 1]?.speaker ?? session.ownerName) && (
-                      <span className="block font-body text-label-sm text-primary">
-                        {segment.speaker}
-                      </span>
-                    )}
-                    {segment.text}
-                  </p>
-                ))}
-                {live.interim && (
-                  <p dir="auto" lang={originalLanguage} className={captionClass(true)}>
-                    {live.interim}
-                  </p>
-                )}
-                {segments.length === 0 && !live.interim && (
-                  <p className="font-body text-body-lg text-on-surface-variant">
-                    {t(ended ? "listener.nothingSaid" : "listener.captionsHere")}
-                  </p>
-                )}
-              </article>
+                </div>
+              }
+            >
+              {live.segments.length === 0 && !live.interim ? (
+                <p className="text-on-surface-variant">
+                  {t(ended ? "listener.nothingSaid" : "listener.captionsHere")}
+                </p>
+              ) : (
+                <CaptionText
+                  {...captions}
+                  show="original"
+                  interim={{
+                    speaker: guest?.name ?? session.ownerName,
+                    language: originalLanguage,
+                    interim: live.interim,
+                  }}
+                />
+              )}
+            </CaptionBox>
 
-            {/* Translation Panel (Appears Directly Below Original) */}
-              <article className="py-2 sm:py-6 flex flex-col gap-3">
-                <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <CaptionBox
+              label={t("listener.translated")}
+              header={
+                <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
                   <div className="flex items-center gap-2">
                     <span
                       className="material-symbols-outlined shrink-0 text-[20px] text-primary"
@@ -377,33 +374,13 @@ function SessionListenerContent() {
                   >
                     {languageName(language)}
                   </span>
-                </header>
-                <div id="translated-caption-text" aria-live="polite" className="flex flex-col gap-3">
-                  {segments.map((segment, index) => {
-                    const text =
-                      segment.language === language ? segment.text : segment.translation;
-                    // Older captions from before this listener joined may have no translation.
-                    if (!text && !segment.translationFailed && (ended || !live.connected)) return null;
-                    return text ? (
-                      <p
-                        key={segment.id}
-                        dir="auto"
-                        lang={language}
-                        className={captionClass(index === segments.length - 1)}
-                      >
-                        {text}
-                      </p>
-                    ) : (
-                      <p
-                        key={segment.id}
-                        className="font-body text-body-md text-on-surface-variant italic"
-                      >
-                        {t(segment.translationFailed ? "session.translationFailed" : "listener.translating")}
-                      </p>
-                    );
-                  })}
                 </div>
-              </article>
+              }
+            >
+              <div id="translated-caption-text" aria-live="polite">
+                <CaptionText {...captions} show="translation" />
+              </div>
+            </CaptionBox>
           </div>
         </section>
       </main>

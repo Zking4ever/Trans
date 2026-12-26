@@ -118,7 +118,6 @@ const messages: Record<keyof typeof en, string> = {
   "listener.micGiven": "አስተናጋጁ ማይክሮፎን ሰጥተዎታል። ለመናገር ያብሩት።",
   "listener.captions": "የቀጥታ ጽሑፍ",
   "listener.original": "ዋናው ንግግር",
-  "listener.originalBadge": "ዋና · {language}",
   "listener.nothingSaid": "በዚህ ስብሰባ ምንም አልተነገረም።",
   "listener.captionsHere": "ጽሑፉ እዚህ ይታያል።",
   "listener.translated": "ትርጉም",
@@ -182,6 +181,10 @@ const messages: Record<keyof typeof en, string> = {
   "error.voice_unavailable": "ለዚህ ቋንቋ ድምፅ የለም።",
   "error.addis_key": "Addis AI የሰርቨሩን ቁልፍ አልተቀበለም።",
   "error.addis_credit": "የAddis AI መለያው ሂሳብ አልቋል።",
+  "caption.smaller": "ጽሑፉን አሳንስ",
+  "caption.larger": "ጽሑፉን አሳድግ",
+  "caption.height": "ቁመቱን ለመቀየር ይጎትቱ",
+  "caption.latest": "ወደ አዲሶቹ ቃላት ሂድ",
 };
 
 export default messages;
