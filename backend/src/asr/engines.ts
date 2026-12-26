@@ -21,6 +21,10 @@ export interface ServerAsr {
   transcribe(audio: Buffer, mimeType: string, language: string): Promise<string>;
 }
 
+/** Websites record webm or mp4, and the phone app sends wav. */
+export const clipExtension = (mimeType: string) =>
+  mimeType.includes("wav") ? "wav" : mimeType.includes("mp4") ? "m4a" : "webm";
+
 const responseSchema = z.object({ text: z.string() });
 
 /**
@@ -41,8 +45,7 @@ function httpAsr(config: Config): ServerAsr | null {
       const blob = new Blob([new Uint8Array(audio)], { type: mimeType });
       if (config.ASR_HTTP_FORMAT === "openai") {
         body = new FormData();
-        const extension = mimeType.includes("mp4") ? "mp4" : "webm";
-        body.set("file", blob, `speech.${extension}`);
+        body.set("file", blob, `speech.${clipExtension(mimeType)}`);
         body.set("model", config.ASR_HTTP_MODEL);
         body.set("language", language);
       } else {

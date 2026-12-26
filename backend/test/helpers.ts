@@ -25,7 +25,22 @@ export async function startApp(services: Services = {}, env: Record<string, stri
         email: `${name}@example.com`,
         picture: null,
       });
-      return { id: user.id, cookie: `vox_login=${users.createLogin(user.id).token}` };
+      const { token } = users.createLogin(user.id);
+      return { id: user.id, token, cookie: `vox_login=${token}` };
+    },
+    /** Connects like the phone app, which has no cookies. */
+    connectApp(token: string) {
+      const socket = io(`http://127.0.0.1:${port}`, {
+        path: "/api/realtime",
+        addTrailingSlash: false,
+        transports: ["websocket"],
+        extraHeaders: { origin: ORIGIN },
+        auth: { token },
+        reconnection: false,
+        forceNew: true,
+      });
+      sockets.push(socket);
+      return socket;
     },
     connect(cookie: string, origin = ORIGIN) {
       const socket = io(`http://127.0.0.1:${port}`, {

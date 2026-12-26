@@ -136,7 +136,10 @@ export async function buildApp(
 
   io.use((socket, next) => {
     const cookies = app.parseCookie(socket.handshake.headers.cookie ?? "");
-    const user = users.findByToken(cookies[LOGIN_COOKIE]);
+    const appToken: unknown = socket.handshake.auth.token; // The phone app has no cookies.
+    const user = users.findByToken(
+      typeof appToken === "string" ? appToken : cookies[LOGIN_COOKIE]
+    );
     if (!user) return next(new Error("signed_out"));
     socket.data.user = user;
     next();

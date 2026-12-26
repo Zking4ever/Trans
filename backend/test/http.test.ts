@@ -1,7 +1,8 @@
+import { createHash } from "node:crypto";
 import { afterEach, expect, it } from "vitest";
 import type { GoogleSignIn } from "../src/auth/google.js";
 import { safeReturnTo } from "../src/auth/routes.js";
-import { ORIGIN, startApp } from "./helpers.js";
+import { next, ORIGIN, startApp } from "./helpers.js";
 
 let server: Awaited<ReturnType<typeof startApp>>;
 afterEach(() => server?.stop());
@@ -61,6 +62,47 @@ it("signs in with Google and lands on the session the person was joining", async
 
   await server.app.inject({ method: "POST", url: "/api/auth/logout", cookies: login });
   expect((await server.app.inject({ url: "/api/me", cookies: login })).statusCode).toBe(401);
+});
+
+it("signs the phone app in with a code that works once and only for that app", async () => {
+  server = await startApp({ google });
+  const verifier = "a-secret-only-the-app-knows";
+  const app = createHash("sha256").update(verifier).digest("base64url");
+  const signIn = async (code: string) => {
+    const begin = await server.app.inject({ url: "/api/auth/google", query: { app } });
+    const state = new URL(begin.headers.location as string).searchParams.get("state")!;
+    const done = await server.app.inject({
+      url: "/api/auth/google/callback",
+      query: code ? { code, state } : { error: "access_denied", state },
+      cookies: cookiesOf(begin),
+    });
+    expect(cookiesOf(done).vox_login).toBeUndefined();
+    const url = new URL(done.headers.location as string);
+    expect(`${url.protocol}//${url.host}`).toBe("redeemed://auth");
+    return url.searchParams;
+  };
+  const redeem = (code: string, secret: string) =>
+    server.app.inject({ method: "POST", url: "/api/auth/app", payload: { code, verifier: secret } });
+
+  expect((await signIn("")).get("error")).toBe("cancelled");
+  expect((await signIn("bad")).get("error")).toBe("failed");
+
+  const stolen = (await signIn("good")).get("code")!;
+  expect((await redeem(stolen, "a-guess")).statusCode).toBe(401);
+  expect((await redeem(stolen, verifier)).statusCode).toBe(401);
+
+  const code = (await signIn("good")).get("code")!;
+  const { token } = (await redeem(code, verifier)).json();
+  expect((await redeem(code, verifier)).statusCode).toBe(401);
+
+  const headers = { authorization: `Bearer ${token}` };
+  expect((await server.app.inject({ url: "/api/me", headers })).json()).toMatchObject({ name: "Abebe" });
+  await next(server.connectApp(token), "connect");
+
+  await server.app.inject({ method: "POST", url: "/api/auth/logout", headers });
+  expect((await server.app.inject({ url: "/api/me", headers })).statusCode).toBe(401);
+  const refused = await next<Error>(server.connectApp(token), "connect_error");
+  expect(refused.message).toBe("signed_out");
 });
 
 it("creates sessions with a share link and QR code", async () => {

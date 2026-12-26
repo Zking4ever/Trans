@@ -95,6 +95,13 @@ export class UserStore {
       .get(hashToken(token), Date.now()) as User | undefined;
   }
 
+  /** Starts the login's time limit again. */
+  renewLogin(token: string): void {
+    this.db
+      .prepare("UPDATE logins SET expires_at = ? WHERE token_hash = ?")
+      .run(Date.now() + this.loginDays * 86_400_000, hashToken(token));
+  }
+
   deleteLogin(token: string): void {
     this.db.prepare("DELETE FROM logins WHERE token_hash = ?").run(hashToken(token));
   }

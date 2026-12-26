@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { AddisError, addisFailure, addisPost } from "../addis.js";
-import type { ServerAsr } from "./engines.js";
+import { clipExtension, type ServerAsr } from "./engines.js";
 
 const responseSchema = z.object({ data: z.object({ text: z.string() }) });
 
@@ -11,8 +11,7 @@ export function addisAsr(apiKey: string): ServerAsr {
     languages: ["am", "om", "sid", "ti", "sw", "en", "fr"],
     async transcribe(audio, mimeType, language) {
       const form = new FormData();
-      const extension = mimeType.includes("mp4") ? "m4a" : "webm";
-      form.set("audio", new Blob([new Uint8Array(audio)], { type: mimeType }), `speech.${extension}`);
+      form.set("audio", new Blob([new Uint8Array(audio)], { type: mimeType }), `speech.${clipExtension(mimeType)}`);
       try {
         const query = new URLSearchParams({
           language,

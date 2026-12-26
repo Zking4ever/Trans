@@ -4,6 +4,7 @@ Live speech captions, translated for each listener.
 
 - `frontend/` – Next.js app
 - `backend/` – Node API: Google sign-in, sessions, realtime captions, translation (Fastify, Socket.IO, SQLite)
+- `mobile/` — Android and iPhone app (React Native, Expo). See [its README](mobile/README.md)
 
 ## Run it
 

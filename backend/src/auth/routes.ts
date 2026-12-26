@@ -4,6 +4,7 @@ import { z } from "zod";
 import type { Config } from "../config.js";
 import { AppError } from "../errors.js";
 import { isLanguage } from "../languages.js";
+import { APP_RETURN_URL, AppSignIn } from "./appSignIn.js";
 import type { GoogleSignIn } from "./google.js";
 import type { User, UserStore } from "./users.js";
 
@@ -12,12 +13,20 @@ export const perPerson = (max: number) => ({
   rateLimit: {
     max,
     timeWindow: "1 minute",
-    keyGenerator: (request: FastifyRequest) => request.cookies[LOGIN_COOKIE] ?? request.ip,
+    keyGenerator: (request: FastifyRequest) => loginToken(request) ?? request.ip,
   },
 });
 
 export const LOGIN_COOKIE = "vox_login";
 const FLOW_COOKIE = "vox_oauth";
+/** Marks a sign-in started by the phone app, for when its cookie has expired. */
+const APP_STATE = "app.";
+
+/** The phone app sends its login in a header, because it has no website cookies. */
+const appToken = (request: FastifyRequest) =>
+  /^Bearer ([\w-]+)$/.exec(request.headers.authorization ?? "")?.[1];
+
+const loginToken = (request: FastifyRequest) => appToken(request) ?? request.cookies[LOGIN_COOKIE];
 
 const random = () => randomBytes(32).toString("base64url");
 
@@ -38,7 +47,12 @@ const flowSchema = z.object({
   nonce: z.string(),
   codeVerifier: z.string(),
   returnTo: z.string(),
+  /** Set when the phone app is signing in. */
+  appChallenge: z.string().optional(),
 });
+
+const appChallengeSchema = z.string().regex(/^[\w-]{43}$/);
+const appTokenSchema = z.object({ code: z.string().max(100), verifier: z.string().max(200) });
 
 const language = z.string().refine(isLanguage, "Unknown language");
 const preferencesSchema = z
@@ -49,7 +63,7 @@ const sameText = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 export function requireUser(request: FastifyRequest, users: UserStore): User {
-  const user = users.findByToken(request.cookies[LOGIN_COOKIE]);
+  const user = users.findByToken(loginToken(request));
   if (!user) throw new AppError(401, "signed_out", "Please sign in to continue.");
   return user;
 }
@@ -65,17 +79,32 @@ export function registerAuthRoutes(
     path: "/",
   } as const;
   const flowCookie = { ...cookie, path: "/api/auth" };
+  const appSignIn = new AppSignIn();
+
+  const backToApp = (reply: FastifyReply, params: { code: string } | { error: string }) =>
+    reply.redirect(`${APP_RETURN_URL}?${new URLSearchParams(params)}`);
 
   const backToSignIn = (reply: FastifyReply, error: string, returnTo: string) =>
     reply.redirect(
       `${config.publicOrigin}/auth?${new URLSearchParams({ error, next: returnTo })}`
     );
 
-  app.get<{ Querystring: { returnTo?: string } }>("/api/auth/google", async (request, reply) => {
+  app.get<{ Querystring: { returnTo?: string; app?: string } }>("/api/auth/google", async (request, reply) => {
+    const { app: appChallenge } = request.query;
+    if (appChallenge !== undefined) {
+      appChallengeSchema.parse(appChallenge);
+      if (!google) return backToApp(reply, { error: "not_configured" });
+    }
     const returnTo = safeReturnTo(request.query.returnTo, config.publicOrigin);
     if (!google) return backToSignIn(reply, "not_configured", returnTo);
 
-    const flow = { state: random(), nonce: random(), codeVerifier: random(), returnTo };
+    const flow = {
+      state: (appChallenge ? APP_STATE : "") + random(),
+      nonce: random(),
+      codeVerifier: random(),
+      returnTo,
+      appChallenge,
+    };
     reply.setCookie(FLOW_COOKIE, JSON.stringify(flow), { ...flowCookie, maxAge: 600 });
     return reply.redirect(
       google.authUrl({
@@ -97,37 +126,58 @@ export function registerAuthRoutes(
       }
       reply.clearCookie(FLOW_COOKIE, flowCookie);
 
-      const flow = flowSchema.safeParse(stored);
-      if (!google || !flow.success) return backToSignIn(reply, "expired", "/home");
-      const { state, nonce, codeVerifier } = flow.data;
-      const returnTo = safeReturnTo(flow.data.returnTo, config.publicOrigin);
-
       const { code, state: returnedState } = request.query;
-      if (!code) return backToSignIn(reply, "cancelled", returnTo);
+      const flow = flowSchema.safeParse(stored);
+      const returnTo = safeReturnTo(flow.data?.returnTo, config.publicOrigin);
+      const fromApp =
+        flow.data?.appChallenge !== undefined || String(returnedState).startsWith(APP_STATE);
+      const fail = (error: string) =>
+        fromApp ? backToApp(reply, { error }) : backToSignIn(reply, error, returnTo);
+
+      if (!google || !flow.success) return fail("expired");
+      const { state, nonce, codeVerifier, appChallenge } = flow.data;
+      if (!code) return fail("cancelled");
       if (typeof returnedState !== "string" || !sameText(returnedState, state)) {
-        return backToSignIn(reply, "expired", returnTo);
+        return fail("expired");
       }
 
       try {
         const user = users.upsertFromGoogle(await google.exchange({ code, nonce, codeVerifier }));
+        if (appChallenge) {
+          return backToApp(reply, { code: appSignIn.createCode(user.id, appChallenge) });
+        }
         const login = users.createLogin(user.id);
         reply.setCookie(LOGIN_COOKIE, login.token, { ...cookie, maxAge: login.maxAgeSeconds });
         return reply.redirect(config.publicOrigin + returnTo);
       } catch (error) {
         request.log.error({ err: error }, "Google sign-in failed");
-        return backToSignIn(reply, "failed", returnTo);
+        return fail("failed");
       }
     }
   );
 
+  /** The app swaps the code it was opened with for a login of its own. */
+  app.post("/api/auth/app", { config: perPerson(20) }, async (request) => {
+    const { code, verifier } = appTokenSchema.parse(request.body);
+    const userId = appSignIn.redeem(code, verifier);
+    if (!userId) throw new AppError(401, "sign_in_expired", "That sign-in took too long. Try again.");
+    return { token: users.createLogin(userId).token };
+  });
+
   app.post("/api/auth/logout", async (request, reply) => {
-    const token = request.cookies[LOGIN_COOKIE];
+    const token = loginToken(request);
     if (token) users.deleteLogin(token);
     reply.clearCookie(LOGIN_COOKIE, cookie);
     return { ok: true };
   });
 
-  app.get("/api/me", async (request) => requireUser(request, users));
+  app.get("/api/me", async (request) => {
+    const user = requireUser(request, users);
+    // The app asks on every start, which keeps people signed in until they sign out.
+    const token = appToken(request);
+    if (token) users.renewLogin(token);
+    return user;
+  });
 
   app.patch("/api/me", async (request) =>
     users.updatePreferences(requireUser(request, users), preferencesSchema.parse(request.body))

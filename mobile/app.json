@@ -1,0 +1,42 @@
+{
+  "expo": {
+    "name": "Redeemed",
+    "slug": "redeemed",
+    "scheme": "redeemed",
+    "version": "1.0.0",
+    "orientation": "default",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#EFEFEF",
+    "ios": {
+      "bundleIdentifier": "com.redeemed.app",
+      "supportsTablet": true
+    },
+    "android": {
+      "package": "com.redeemed.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#FFFFFF",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-localization",
+      "expo-secure-store",
+      "expo-web-browser",
+      "expo-font",
+      ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 110, "backgroundColor": "#EFEFEF" }],
+      ["expo-camera", { "cameraPermission": "Redeemed uses the camera to scan a session's QR code.", "recordAudioAndroid": false }],
+      ["expo-audio", { "microphonePermission": "Redeemed uses the microphone to turn your speech into captions." }],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Redeemed uses the microphone to turn your speech into captions.",
+          "speechRecognitionPermission": "Redeemed turns your speech into captions for your listeners."
+        }
+      ]
+    ],
+    "experiments": { "typedRoutes": true }
+  }
+}
