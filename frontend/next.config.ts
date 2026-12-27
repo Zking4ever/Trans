@@ -1,10 +1,7 @@
 import type { NextConfig } from "next";
 
 /** `npm run dev` uses the backend on this computer, and the deployed site uses Render. */
-const backendUrl =
-  process.env.NODE_ENV === "production"
-    ? "https://trans-2gr5.onrender.com"
-    : "http://127.0.0.1:4000";
+const backendUrl = "https://trans-2gr5.onrender.com";
 
 const nextConfig: NextConfig = {
   // The API and its websocket share this site's address, so sign-in cookies and
