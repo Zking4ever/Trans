@@ -7,6 +7,8 @@ interface ConfirmDialogProps {
   title: string;
   message: string;
   confirmLabel: string;
+  /** For actions that cannot be undone. */
+  danger?: boolean;
   busy?: boolean;
   onConfirm(): void;
   onCancel(): void;
@@ -14,7 +16,7 @@ interface ConfirmDialogProps {
 
 /** Render it to open it. Escape and Cancel both close it. */
 export function ConfirmDialog(props: ConfirmDialogProps) {
-  const { title, message, confirmLabel, busy = false, onConfirm, onCancel } = props;
+  const { title, message, confirmLabel, danger = false, busy = false, onConfirm, onCancel } = props;
   const { t } = useText();
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -54,7 +56,9 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
           type="button"
           onClick={onConfirm}
           disabled={busy}
-          className="rounded-full bg-error px-5 py-2.5 font-body text-label-lg text-on-error transition-opacity duration-state-change hover:opacity-95 disabled:opacity-60 cursor-pointer"
+          className={`rounded-full px-5 py-2.5 font-body text-label-lg transition-opacity duration-state-change hover:opacity-95 disabled:opacity-60 cursor-pointer ${
+            danger ? "bg-error text-on-error" : "bg-primary-container text-on-primary-container"
+          }`}
         >
           {confirmLabel}
         </button>

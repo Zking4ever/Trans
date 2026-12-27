@@ -1,6 +1,6 @@
 // Builds Redeemed.apk, which can be copied to any Android phone and installed.
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, readFileSync, statSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -35,13 +35,29 @@ if (!existsSync(process.env.ANDROID_HOME)) fail("Install Android Studio first.")
 
 console.log(`Building the app for ${server}`);
 run("npx expo prebuild --platform android --no-install", root);
-// Phones use the two arm types. x86 is for emulators.
+// Phones use the two arm types. Emulators also need x86, which makes the file much bigger.
+const forEmulator = process.argv.includes("--emulator");
+const types = `arm64-v8a,armeabi-v7a${forEmulator ? ",x86" : ""}`;
 run(
   `${windows ? ".\\gradlew.bat" : "./gradlew"} app:assembleRelease ` +
-    "-PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86 --max-workers=3 --console=plain",
+    `-PreactNativeArchitectures=${types} --max-workers=3 --console=plain`,
   android
 );
 
-const apk = path.join(root, "Redeemed.apk");
+const apk = path.join(root, forEmulator ? "Redeemed-emulator.apk" : "Redeemed.apk");
 copyFileSync(path.join(android, "app/build/outputs/apk/release/app-release.apk"), apk);
-console.log(`\nDone: ${apk} (${Math.round(statSync(apk).size / 1024 / 1024)} MB)`);
+const megabytes = Math.round(statSync(apk).size / 1024 / 1024);
+console.log(`\nDone: ${apk} (${megabytes} MB)`);
+
+// The website offers this file on its landing page, with its version and size.
+const website = path.join(path.dirname(root), "frontend");
+if (!forEmulator && existsSync(website)) {
+  const { version } = JSON.parse(readFileSync(path.join(root, "app.json"), "utf8")).expo;
+  mkdirSync(path.join(website, "public/download"), { recursive: true });
+  copyFileSync(apk, path.join(website, "public/download/Redeemed.apk"));
+  writeFileSync(
+    path.join(website, "lib/appRelease.json"),
+    `${JSON.stringify({ version, megabytes }, null, 2)}\n`
+  );
+  console.log("The website's download is updated too. Deploy the website to publish it.");
+}

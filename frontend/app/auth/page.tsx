@@ -12,6 +12,7 @@ const ERRORS: Record<string, TextKey> = {
   cancelled: "auth.errorCancelled",
   expired: "auth.errorExpired",
   failed: "auth.errorFailed",
+  blocked: "auth.errorBlocked",
   not_configured: "auth.errorNotConfigured",
 };
 

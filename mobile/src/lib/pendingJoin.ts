@@ -1,7 +1,7 @@
 import { createStore } from "./store";
 
 /**
- * The session someone was opening when they had to sign in first. Saved, because
+ * The session to open next: from a link, or to return to after signing in. Saved, because
  * Android may close the app while Google sign-in is open in the browser.
  */
 const store = createStore<{ code: string; at: number } | null>(

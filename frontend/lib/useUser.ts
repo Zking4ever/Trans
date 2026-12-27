@@ -7,17 +7,14 @@ export interface User extends VoxSettings {
   id: string;
   name: string;
   email: string;
+  isAdmin: boolean;
 }
 
-/**
- * The signed-in user. Anyone signed out is sent to sign in and then brought
- * back to this exact page, so a shared session link survives the detour.
- */
-export function useUser(): { user: User | null; error: string | null } {
-  const router = useRouter();
-  const pathname = usePathname();
-  const query = useSearchParams().toString();
-  const [user, setUser] = useState<User | null>(null);
+export const signInHref = (next: string) => `/auth?next=${encodeURIComponent(next)}`;
+
+/** Whoever is visiting: `undefined` until that is known, and `null` for someone signed out. */
+export function useVisitor(): { user: User | null | undefined; error: string | null } {
+  const [user, setUser] = useState<User | null | undefined>(undefined);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -31,15 +28,31 @@ export function useUser(): { user: User | null; error: string | null } {
       },
       (reason: ApiError) => {
         if (!current) return;
-        if (reason.status !== 401) return setError(reason.message);
-        const here = query ? `${pathname}?${query}` : pathname;
-        router.replace(`/auth?next=${encodeURIComponent(here)}`);
+        if (reason.status === 401) setUser(null);
+        else setError(reason.message);
       }
     );
     return () => {
       current = false;
     };
-  }, [router, pathname, query]);
+  }, []);
 
   return { user, error };
+}
+
+/**
+ * The signed-in user, for pages that need an account. Anyone signed out is sent
+ * to sign in and then brought back to this exact page.
+ */
+export function useUser(): { user: User | null; error: string | null } {
+  const router = useRouter();
+  const pathname = usePathname();
+  const query = useSearchParams().toString();
+  const { user, error } = useVisitor();
+
+  useEffect(() => {
+    if (user === null) router.replace(signInHref(query ? `${pathname}?${query}` : pathname));
+  }, [user, router, pathname, query]);
+
+  return { user: user ?? null, error };
 }

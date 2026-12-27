@@ -19,7 +19,7 @@ import { canSwitchEngine, useEngine } from "@/lib/asr";
 import { useRecognizer } from "@/lib/asr/useRecognizer";
 import { useEndedRedirect } from "@/lib/useEndedRedirect";
 import { languageName as nameOf, useText } from "@/lib/i18n";
-import { useLiveSession } from "@/lib/useLiveSession";
+import { type Listener, useLiveSession } from "@/lib/useLiveSession";
 import { useUser } from "@/lib/useUser";
 import { initialsOf, useMicTested, useVoxSettings, type VoxSettings } from "@/lib/voxbridge";
 
@@ -41,7 +41,7 @@ function SessionOwnerContent() {
   const { user, error: userError } = useUser();
   const config = useAppConfig();
   const [settings, updateSettings] = useVoxSettings();
-  const live = useLiveSession(sessionCode, settings.spokenLanguage, user !== null);
+  const live = useLiveSession(sessionCode, settings.spokenLanguage, user ? "user" : null);
   const { session, role, request, startSpeaking, pauseSpeaking, sendInterim, sendFinal } = live;
 
   const [confirmStop, setConfirmStop] = useState(false);
@@ -117,6 +117,7 @@ function SessionOwnerContent() {
     const found = config.languages.find((l) => l.code === code);
     return found ? nameOf(siteLanguage, found) : code;
   };
+  const personName = (p: Listener) => (p.isGuest ? t("owner.guest") : p.name);
   const listenerCount = live.listeners.length;
   const statusLabel = !live.connected
     ? t("session.reconnecting")
@@ -142,7 +143,7 @@ function SessionOwnerContent() {
       <header className="w-full border-b border-outline-variant bg-surface-container-lowest">
         <div className="mx-auto flex min-h-16 max-w-7xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-2 sm:px-8">
             <Logo href="/home" compact />
-            <div className="order-last flex w-full sm:order-none sm:mr-auto sm:w-auto">
+            <div className="order-last flex w-full flex-wrap items-center gap-2 sm:order-none sm:mr-auto sm:w-auto">
             <span
               role="status"
               className={`rounded-full px-3 py-1 font-body text-label-sm inline-flex items-center gap-1.5 ${
@@ -158,6 +159,14 @@ function SessionOwnerContent() {
               />
               {statusLabel}
             </span>
+            {session.status !== "ended" && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-primary-tint px-3 py-1 font-body text-label-sm text-on-primary-tint tabular-nums">
+                <span className="material-symbols-outlined text-[16px]!" aria-hidden="true">
+                  headphones
+                </span>
+                {t("owner.streaming", { count: listenerCount })}
+              </span>
+            )}
             </div>
 
           <div className="flex items-center gap-1 sm:gap-2">
@@ -421,12 +430,12 @@ function SessionOwnerContent() {
                         className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${avatarColor(p.id)}`}
                       >
                         <span className="font-body text-label-sm">
-                          {initialsOf(p.name)}
+                          {initialsOf(personName(p))}
                         </span>
                       </div>
                       <div className="min-w-0">
                         <p className="font-body text-label-lg text-on-surface truncate">
-                          {p.name}
+                          {personName(p)}
                         </p>
                         <p className="font-body text-label-sm text-on-surface-variant">
                           {t("owner.wantsToSpeak", { language: languageName(p.language) })}
@@ -471,12 +480,12 @@ function SessionOwnerContent() {
                         className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${avatarColor(p.id)}`}
                       >
                         <span className="font-body text-label-sm">
-                          {initialsOf(p.name)}
+                          {initialsOf(personName(p))}
                         </span>
                       </div>
                       <div className="min-w-0">
                         <p className="font-body text-label-lg text-on-surface truncate">
-                          {p.name}
+                          {personName(p)}
                         </p>
                         <p className="font-body text-label-sm text-on-surface-variant">
                           {t(p.id === guest?.id ? "owner.hasMicShort" : "owner.isListening", {
@@ -502,6 +511,7 @@ function SessionOwnerContent() {
         <ConfirmDialog
           title={t("owner.stopTitle")}
           message={t("owner.stopText")}
+          danger
           confirmLabel={t(stopping ? "owner.stopping" : "owner.stop")}
           busy={stopping}
           onConfirm={handleStop}

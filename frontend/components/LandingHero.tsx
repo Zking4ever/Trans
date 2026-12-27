@@ -18,7 +18,6 @@ const DARK_BUTTON = `inline-flex items-center justify-center rounded-full bg-pri
 export function LandingHero() {
   const router = useRouter();
   const { t, language } = useText();
-  const [playing, setPlaying] = useState(true);
   const [code, setCode] = useState("");
   const [invalid, setInvalid] = useState(false);
 
@@ -68,61 +67,45 @@ export function LandingHero() {
               <Link href="/auth" className={`${DARK_BUTTON} px-6.5 py-3 text-[14px] leading-5`}>
                 {t("landing.start")}
               </Link>
-              <button
-                type="button"
-                onClick={() => setPlaying((on) => !on)}
-                className={`inline-flex items-center gap-2 rounded-full border border-outline bg-surface-container-lowest px-5.5 py-3 text-[14px] font-semibold leading-5 text-on-surface transition-colors duration-state-change hover:bg-primary-tint cursor-pointer motion-reduce:hidden ${FOCUS}`}
+              <form
+                onSubmit={join}
+                className="flex h-12 w-60 min-w-0 flex-1 items-center gap-1.5 rounded-full border border-outline bg-surface-container pl-4 pr-1 focus-within:ring-2 focus-within:ring-primary"
               >
-                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                  {playing ? "pause" : "play_arrow"}
-                </span>
-                {t(playing ? "landing.pause" : "landing.watch")}
-              </button>
-            </div>
-
-            <form
-              onSubmit={join}
-              className="w-full max-w-[420px] rounded-[20px] bg-surface-container-lowest p-4"
-            >
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <label
-                  htmlFor="join-code"
-                  className="text-[14px] font-semibold leading-5 text-on-surface"
+                <span
+                  aria-hidden="true"
+                  className="material-symbols-outlined hidden! shrink-0 text-[22px] sm:inline-block! text-on-surface-variant"
                 >
-                  {t("landing.joinTitle")}
-                </label>
+                  keyboard
+                </span>
                 <input
-                  id="join-code"
+                  id="session-code-input"
+                  type="text"
                   value={code}
                   onChange={(event) => {
                     setCode(event.target.value);
                     setInvalid(false);
                   }}
-                  placeholder="abc-defg-hij"
-                  autoComplete="off"
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  aria-invalid={invalid}
-                  aria-describedby="join-hint"
-                  className="h-10 min-w-[130px] flex-1 rounded-[12px] border border-outline bg-surface px-3 font-mono text-[14px] text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary-tint"
+                  placeholder={t("home.codePlaceholder")}
+                  aria-label={t("home.codeLabel")}
+                  className="h-full min-w-0 flex-1 bg-transparent px-2 font-body text-[16px] text-on-surface placeholder:text-on-surface-variant focus:outline-none"
                 />
-                <button type="submit" className={`${DARK_BUTTON} px-4 py-2 text-[13px] leading-5`}>
+                <button
+                  type="submit"
+                  disabled={!code}
+                  className="h-10 shrink-0 rounded-full bg-primary-container px-4.5 font-body text-label-lg text-on-primary-container transition-colors duration-state-change hover:bg-primary disabled:bg-surface-dim disabled:text-outline disabled:cursor-default focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer"
+                >
                   {t("common.join")}
                 </button>
-              </div>
-              <p
-                id="join-hint"
-                role="status"
-                className={`mt-2 font-caption text-[12px] leading-4 ${
-                  invalid ? "text-error" : "text-on-surface-variant"
-                }`}
-              >
-                {t(invalid ? "common.invalidCode" : "landing.joinHint")}
-              </p>
-            </form>
+              </form>
+              {invalid && (
+                <p role="alert" className="w-full font-caption text-[13px] leading-5 text-error">
+                  {t("common.invalidCode")}
+                </p>
+              )}
+            </div>
           </section>
 
-          <HeroDemo playing={playing} />
+          <HeroDemo playing={true} />
         </div>
       </main>
     </div>

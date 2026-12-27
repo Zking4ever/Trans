@@ -6,6 +6,7 @@ import { AppError } from "../errors.js";
 import { isLanguage } from "../languages.js";
 import { APP_RETURN_URL, AppSignIn } from "./appSignIn.js";
 import type { GoogleSignIn } from "./google.js";
+import { GUEST_HEADER, guestFromKey, type Person } from "./guests.js";
 import type { User, UserStore } from "./users.js";
 
 /** A rate limit per person, because a whole room can share one internet address. */
@@ -13,7 +14,7 @@ export const perPerson = (max: number) => ({
   rateLimit: {
     max,
     timeWindow: "1 minute",
-    keyGenerator: (request: FastifyRequest) => loginToken(request) ?? request.ip,
+    keyGenerator: (request: FastifyRequest) => loginToken(request) ?? guestOf(request)?.id ?? request.ip,
   },
 });
 
@@ -27,6 +28,8 @@ const appToken = (request: FastifyRequest) =>
   /^Bearer ([\w-]+)$/.exec(request.headers.authorization ?? "")?.[1];
 
 const loginToken = (request: FastifyRequest) => appToken(request) ?? request.cookies[LOGIN_COOKIE];
+
+const guestOf = (request: FastifyRequest) => guestFromKey(request.headers[GUEST_HEADER]);
 
 const random = () => randomBytes(32).toString("base64url");
 
@@ -66,6 +69,11 @@ export function requireUser(request: FastifyRequest, users: UserStore): User {
   const user = users.findByToken(loginToken(request));
   if (!user) throw new AppError(401, "signed_out", "Please sign in to continue.");
   return user;
+}
+
+/** For listening, which needs no account. */
+export function requirePerson(request: FastifyRequest, users: UserStore): Person {
+  return users.findByToken(loginToken(request)) ?? guestOf(request) ?? requireUser(request, users);
 }
 
 export function registerAuthRoutes(
@@ -143,6 +151,7 @@ export function registerAuthRoutes(
 
       try {
         const user = users.upsertFromGoogle(await google.exchange({ code, nonce, codeVerifier }));
+        if (users.isBlocked(user.id)) return fail("blocked");
         if (appChallenge) {
           return backToApp(reply, { code: appSignIn.createCode(user.id, appChallenge) });
         }
@@ -161,6 +170,9 @@ export function registerAuthRoutes(
     const { code, verifier } = appTokenSchema.parse(request.body);
     const userId = appSignIn.redeem(code, verifier);
     if (!userId) throw new AppError(401, "sign_in_expired", "That sign-in took too long. Try again.");
+    if (!users.get(userId) || users.isBlocked(userId)) {
+      throw new AppError(403, "blocked", "This account has been blocked.");
+    }
     return { token: users.createLogin(userId).token };
   });
 

@@ -2,10 +2,14 @@ import cookie from "@fastify/cookie";
 import helmet from "@fastify/helmet";
 import rateLimit from "@fastify/rate-limit";
 import Fastify, { type FastifyServerOptions } from "fastify";
+import QRCode from "qrcode";
 import { Server } from "socket.io";
 import { z, ZodError } from "zod";
+import { registerAdminRoutes } from "./admin/routes.js";
+import { AdminStore } from "./admin/store.js";
 import { createServerEngines, listEngines, type ServerEngines } from "./asr/engines.js";
 import { createGoogleSignIn, type GoogleSignIn } from "./auth/google.js";
+import { guestFromKey } from "./auth/guests.js";
 import { LOGIN_COOKIE, perPerson, registerAuthRoutes, requireUser } from "./auth/routes.js";
 import { UserStore } from "./auth/users.js";
 import type { Config } from "./config.js";
@@ -41,6 +45,8 @@ export async function buildApp(
   const db = openDb(config.DATABASE_PATH);
   const users = new UserStore(db, config.LOGIN_DAYS);
   const sessions = new SessionStore(db);
+  const admin = new AdminStore(db);
+  if (config.ADMIN_EMAIL) admin.addAdmin(config.ADMIN_EMAIL, null);
   const google = services.google === undefined ? createGoogleSignIn(config) : services.google;
   const serverEngines = services.serverEngines ?? createServerEngines(config);
   const voice = new CaptionVoice(
@@ -94,6 +100,12 @@ export async function buildApp(
     voices: voice.languages,
   }));
 
+  /** Opens the part of the landing page where the phone app can be downloaded. */
+  app.get("/api/app/qr.svg", async (_request, reply) => {
+    const svg = await QRCode.toString(`${config.publicOrigin}/#app`, { type: "svg", margin: 2 });
+    return reply.type("image/svg+xml").send(svg);
+  });
+
   registerAuthRoutes(app, { config, users, google });
   registerSessionRoutes(app, { config, users, sessions, voice });
 
@@ -133,18 +145,19 @@ export async function buildApp(
     allowRequest: (request, allow) => allow(null, !isForeign(request.headers.origin)),
   });
   const hub = new SessionHub(io, sessions, translator, config, app.log);
+  registerAdminRoutes(app, { users, sessions, admin, hub, firstAdmin: config.ADMIN_EMAIL });
 
   io.use((socket, next) => {
     const cookies = app.parseCookie(socket.handshake.headers.cookie ?? "");
     const appToken: unknown = socket.handshake.auth.token; // The phone app has no cookies.
-    const user = users.findByToken(
-      typeof appToken === "string" ? appToken : cookies[LOGIN_COOKIE]
-    );
-    if (!user) return next(new Error("signed_out"));
-    socket.data.user = user;
+    const login = typeof appToken === "string" ? appToken : cookies[LOGIN_COOKIE];
+    // Only sent by people who are not signed in, so an ended login is still noticed.
+    const person = users.findByToken(login) ?? guestFromKey(socket.handshake.auth.guest);
+    if (!person) return next(new Error("signed_out"));
+    socket.data.person = person;
     next();
   });
-  io.on("connection", (socket) => hub.connect(socket, socket.data.user));
+  io.on("connection", (socket) => hub.connect(socket, socket.data.person));
 
   // preClose runs before Fastify waits for open connections, which sockets would hold up.
   app.addHook("preClose", async () => {

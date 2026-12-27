@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
 import { API_BASE_URL } from "./api";
+import { guestKey } from "./guest";
 import { errorText } from "./i18n";
 
 export interface SessionState {
@@ -34,6 +35,8 @@ export interface Listener {
   name: string;
   language: string;
   handRaised: boolean;
+  /** Listening without an account. */
+  isGuest: boolean;
 }
 
 interface State {
@@ -110,8 +113,11 @@ function reducer(state: State, action: Action): State {
   return { ...state, ...action };
 }
 
-/** Connects to a session once `enabled`, and keeps it in sync through reconnects. */
-export function useLiveSession(code: string, language: string, enabled: boolean) {
+/**
+ * Connects to a session, and keeps it in sync through reconnects. `visitor` says
+ * who is joining: a user, a guest, or nobody yet.
+ */
+export function useLiveSession(code: string, language: string, visitor: "user" | "guest" | null) {
   const [state, dispatch] = useReducer(reducer, INITIAL);
   const socketRef = useRef<Socket | null>(null);
   const languageRef = useRef(language);
@@ -157,10 +163,11 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
   );
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!visitor) return;
     const socket = io({
       path: `${API_BASE_URL}/realtime`,
       addTrailingSlash: false,
+      auth: visitor === "guest" ? { guest: guestKey() } : {},
       reconnectionDelayMax: 2000,
     });
     socketRef.current = socket;
@@ -205,7 +212,9 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
       dispatch({ connected: false, interim: "" });
     });
     socket.on("connect_error", (error) => {
-      if (error.message === "signed_out") window.location.reload(); // Leads to sign-in and back.
+      if (error.message !== "signed_out") return;
+      if (visitor === "guest") dispatch({ error: errorText("signed_out") });
+      else window.location.reload(); // Finds out who this is again.
     });
     socket.on("session:state", (session: SessionState) => dispatch({ session }));
     socket.on("session:listeners", (listeners: Listener[]) => dispatch({ listeners }));
@@ -235,7 +244,7 @@ export function useLiveSession(code: string, language: string, enabled: boolean)
       speakingRef.current = null;
       dispatch({ connected: false, interim: "", micTurn: null });
     };
-  }, [code, enabled, request, flush, switchLanguage]);
+  }, [code, visitor, request, flush, switchLanguage]);
 
   // The first language is sent when joining, so only later changes are sent here.
   useEffect(() => {

@@ -152,7 +152,7 @@ export default function Onboarding() {
 
   const finish = () => {
     onboardedStore.set(true);
-    router.replace("/auth");
+    router.replace("/home");
   };
   const next = () =>
     isLast ? finish() : pager.current?.scrollTo({ x: width * (page + 1), animated: true });

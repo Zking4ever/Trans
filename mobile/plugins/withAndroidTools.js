@@ -14,6 +14,13 @@ const GRADLE = "gradle-9.5.0-all.zip";
 // SHORT_FOLDER keeps its files out of the long paths inside node_modules.
 const PATH_MAX = { type: "property", key: "expo.android.cmakeObjectPathMax", value: "250" };
 
+// Compresses the native code and leaves out unused images and texts, for a smaller APK.
+const SMALLER = [
+  { type: "property", key: "expo.useLegacyPackaging", value: "true" },
+  { type: "property", key: "android.enableMinifyInReleaseBuilds", value: "true" },
+  { type: "property", key: "android.enableShrinkResourcesInReleaseBuilds", value: "true" },
+];
+
 const SHORT_FOLDER = `
 if (System.getProperty("os.name").startsWith("Windows")) {
   subprojects { module ->
@@ -41,10 +48,12 @@ const withVersions = (config) =>
     return gradle;
   });
 
-const withShortPaths = (config) =>
+const withBuildSettings = (config) =>
   withGradleProperties(config, (gradle) => {
-    gradle.modResults = gradle.modResults.filter((item) => item.key !== PATH_MAX.key);
-    gradle.modResults.push(PATH_MAX);
+    const settings = [PATH_MAX, ...SMALLER];
+    const keys = settings.map(({ key }) => key);
+    gradle.modResults = gradle.modResults.filter((item) => !keys.includes(item.key));
+    gradle.modResults.push(...settings);
     return gradle;
   });
 
@@ -62,5 +71,5 @@ const withGradleVersion = (config) =>
     },
   ]);
 
-/** Pins the Android build tools, so every build uses the same versions. */
-module.exports = (config) => withGradleVersion(withShortPaths(withVersions(config)));
+/** Pins the Android build tools, so every build uses the same versions, and keeps the APK small. */
+module.exports = (config) => withGradleVersion(withBuildSettings(withVersions(config)));

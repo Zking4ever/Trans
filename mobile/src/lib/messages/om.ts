@@ -16,9 +16,9 @@ const messages: Record<keyof typeof en, string> = {
   "landing.intro": "Namni tokko ni dubbata. Namoonni kutaa keessa jiran hundi afaan isaaniitiin ni dubbisu, ni dhaga'u, gaaffii gaafachuus ni danda'u.",
   "feature.translateTitle": "Dhaggeeffataa hundaaf hiikkaa",
   "feature.translateText": "Dhaggeeffataan hundi afaan isaa ni filata, Afaan Amaaraa, Afaan Oromoo fi Sidaamaa dabalatee; jechi jalqabaas cinaatti ni mul'ata.",
-  "auth.titleJoin": "Walgahiitti makamuuf seeni",
+  "auth.titleJoin": "Harka kaasuuf seeni",
   "auth.title": "Jalqabuuf seeni",
-  "auth.text": "Walgahii mataa keetii jalqabuuf yookaan kan jirutti makamuuf akkaawuntii Google kee fayyadami.",
+  "auth.text": "Walgahii mataa keetii jalqabuuf yookaan walgahii biraa irratti dubbachuuf akkaawuntii Google kee fayyadami.",
   "auth.google": "Google'n itti fufi",
   "auth.errorCancelled": "Seenuun haqameera. Yeroo qophoofte irra deebi'ii yaali.",
   "auth.errorExpired": "Seenuun yeroo dheeraa fudhate. Maaloo irra deebi'ii yaali.",
@@ -182,6 +182,12 @@ const messages: Record<keyof typeof en, string> = {
   "scan.light": "Ibsaa",
   "engine.webspeech.name": "Bilbila",
   "share.send": "Liinkii qoodi",
+  "auth.textJoin": "Akkaawuntii Google kee fayyadami, kallattiin gara walgahiitti deebita.",
+  "landing.signIn": "Seeni",
+  "listener.signInText": "Akkaawuntii malee dhaggeeffachuu itti fufuu dandeessa. Dubbachuuf garuu Google'n seeni, sana booda kallattiin asitti deebita.",
+  "owner.guest": "Keessummaa",
+  "home.noAccount": "Dhaggeeffachuuf akkaawuntiin hin barbaachisu.",
+  "home.hostSignIn": "Walgahii jalqabuu fi warra kaan afeeruuf Google'n seeni.",
 };
 
 export default messages;

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { api } from "./api";
+import { guestKey } from "./guest";
 import { currentText } from "./i18n";
 import type { Segment } from "./useLiveSession";
 
@@ -132,7 +133,12 @@ function createReader(
   const load = async (segmentId: number) => {
     const { data } = await api.get<Blob>(
       `/sessions/${sessionCode}/captions/${segmentId}/speech`,
-      { params: { language }, responseType: "blob", signal }
+      {
+        params: { language },
+        headers: { "X-Guest": guestKey() }, // Only matters without an account.
+        responseType: "blob",
+        signal,
+      }
     );
     return data;
   };

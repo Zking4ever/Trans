@@ -26,8 +26,10 @@ npm run apk
 ```
 
 This makes `Redeemed.apk` in this folder. Send it to an Android phone and open it there to install it.
-It also works on an emulator: drag the file onto the emulator's window. The phone asks to allow apps
-from this source the first time.
+The phone asks to allow apps from this source the first time.
+
+Most emulators need a bigger file. `npm run apk:emulator` makes it, as `Redeemed-emulator.apk`; drag
+it onto the emulator's window.
 
 The first build downloads a lot. Later ones are much quicker. The server address is built into the
 file, so export it again after changing `.env`.
@@ -80,6 +82,7 @@ Remove `EXPO_PUBLIC_SERVER_URL` from `.env` and use `npm run android:dev`. The a
 
 - **Staying signed in:** the login is kept in the phone's encrypted storage and renewed each time the
   app opens. It ends when the person signs out, or after `LOGIN_DAYS` without opening the app.
+- **Guests:** joining and listening need no account. Raising a hand and starting a session do.
 - **QR codes:** the in-app scanner reads the same QR code as the website. Scanning it with the phone's
   own camera app opens the website instead.
 - **Before publishing:** `com.redeemed.app` in `app.json` is the app's permanent ID in the stores.

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from "react";
 import { io, type Socket } from "socket.io-client";
-import { loginToken, SERVER_URL } from "./api";
+import { guestKey, loginToken, SERVER_URL } from "./api";
 import { errorText } from "./i18n";
 
 export interface SessionState {
@@ -34,6 +34,8 @@ export interface Listener {
   name: string;
   language: string;
   handRaised: boolean;
+  /** Listening without an account. */
+  isGuest: boolean;
 }
 
 interface State {
@@ -114,6 +116,8 @@ function reducer(state: State, action: Action): State {
 export function useLiveSession(
   code: string,
   language: string,
+  /** Without an account people join as a guest, who can only listen. */
+  signedIn: boolean,
   /** Must be stable (useCallback), or the session reconnects on every render. */
   signedOut: () => void
 ) {
@@ -164,7 +168,7 @@ export function useLiveSession(
   useEffect(() => {
     const socket = io(SERVER_URL, {
       path: "/api/realtime",
-      auth: { token: loginToken() },
+      auth: signedIn ? { token: loginToken() } : { guest: guestKey() },
       addTrailingSlash: false,
       reconnectionDelayMax: 2000,
     });
@@ -210,7 +214,9 @@ export function useLiveSession(
       dispatch({ connected: false, interim: "" });
     });
     socket.on("connect_error", (error) => {
-      if (error.message === "signed_out") signedOut(); // Leads to sign-in and back.
+      if (error.message !== "signed_out") return;
+      if (signedIn) signedOut(); // Joins again as a guest.
+      else dispatch({ error: errorText("signed_out") });
     });
     socket.on("session:state", (session: SessionState) => dispatch({ session }));
     socket.on("session:listeners", (listeners: Listener[]) => dispatch({ listeners }));
@@ -238,7 +244,7 @@ export function useLiveSession(
       speakingRef.current = null;
       dispatch({ connected: false, interim: "", micTurn: null });
     };
-  }, [code, signedOut, request, flush, switchLanguage]);
+  }, [code, signedIn, signedOut, request, flush, switchLanguage]);
 
   // The first language is sent when joining, so only later changes are sent here.
   useEffect(() => {

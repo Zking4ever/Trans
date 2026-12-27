@@ -12,6 +12,7 @@ import { useHasVoice, useReadAloud } from "@/lib/useReadAloud";
 import { CaptionBox, CaptionText } from "./Captions";
 import { Select } from "./Select";
 import { NoCaptions, SessionHeader } from "./SessionHeader";
+import { Sheet } from "./Sheet";
 import { Button, Icon, type IconName, Notice, Txt } from "./ui";
 
 /** Tablets have room for the original and the translation side by side. */
@@ -21,7 +22,7 @@ const WIDE = 700;
 const splitStore = createStore("caption_split", 0.4, (value) => clampSplit(Number(value) || 0.4));
 const clampSplit = (value: number) => Math.min(0.8, Math.max(0.2, value));
 
-export function ListenerView({ live, config, user, onLeave }: SessionViewProps) {
+export function ListenerView({ live, config, user, onLeave, onSignIn }: SessionViewProps) {
   const { t, language: appLanguage } = useText();
   const [settings, updateSettings] = useSettings();
   const wide = useWindowDimensions().width >= WIDE;
@@ -30,7 +31,8 @@ export function ListenerView({ live, config, user, onLeave }: SessionViewProps) 
   const session = live.session!;
   const { guest } = session;
   const ended = session.status === "ended";
-  const hasMic = guest?.id === user.id;
+  const hasMic = guest !== null && guest.id === user?.id;
+  const [askSignIn, setAskSignIn] = useState(false);
 
   const [readAloud, setReadAloud] = useState(false);
   const phoneVoice = useHasVoice(language);
@@ -227,7 +229,9 @@ export function ListenerView({ live, config, user, onLeave }: SessionViewProps) 
               label={t(handRaised ? "listener.raised" : "listener.raise")}
               selected={handRaised}
               disabled={!live.connected}
-              onPress={() => void request("listener:hand", { raised: !handRaised })}
+              onPress={() =>
+                user ? void request("listener:hand", { raised: !handRaised }) : setAskSignIn(true)
+              }
             />
           )
         )}
@@ -239,6 +243,23 @@ export function ListenerView({ live, config, user, onLeave }: SessionViewProps) 
           onPress={onLeave}
         />
       </View>
+
+      {askSignIn && (
+        <Sheet title={t("auth.titleJoin")} onClose={() => setAskSignIn(false)}>
+          <View style={{ gap: 12, paddingVertical: 8 }}>
+            <Txt color={colors.muted}>{t("listener.signInText")}</Txt>
+            <Button
+              icon="login"
+              label={t("landing.signIn")}
+              onPress={() => {
+                setAskSignIn(false);
+                onSignIn();
+              }}
+            />
+            <Button tone="plain" label={t("common.cancel")} onPress={() => setAskSignIn(false)} />
+          </View>
+        </Sheet>
+      )}
     </SafeAreaView>
   );
 }

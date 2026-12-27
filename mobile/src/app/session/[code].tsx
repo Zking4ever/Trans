@@ -1,5 +1,5 @@
 import { useKeepAwake } from "expo-keep-awake";
-import { Redirect, useLocalSearchParams, useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useRef } from "react";
 import { HostView } from "@/components/HostView";
 import { ListenerView } from "@/components/ListenerView";
@@ -14,8 +14,10 @@ import { useLiveSession } from "@/lib/useLiveSession";
 export interface SessionViewProps {
   live: ReturnType<typeof useLiveSession>;
   config: AppConfig;
-  user: User;
+  /** Null for a guest, who can only listen. */
+  user: User | null;
   onLeave: () => void;
+  onSignIn: () => void;
 }
 
 /** A session. The host and the listeners each get their own view of it. */
@@ -25,10 +27,6 @@ export default function Session() {
   const { t } = useText();
   const router = useRouter();
   const { config, error: configError, retry } = useAppConfig();
-  if (!user) {
-    rememberJoin(code); // After signing in again they come straight back.
-    return <Redirect href="/" />;
-  }
   if (!config) {
     return configError ? (
       <StatusScreen error message={configError} onRetry={retry} onBack={() => router.replace("/home")} />
@@ -39,13 +37,13 @@ export default function Session() {
   return <LiveSession code={code} user={user} config={config} />;
 }
 
-function LiveSession({ code, user, config }: { code: string; user: User; config: AppConfig }) {
+function LiveSession({ code, user, config }: { code: string; user: User | null; config: AppConfig }) {
   useKeepAwake();
   const { t } = useText();
   const router = useRouter();
   const { forget } = useAuth();
   const [settings] = useSettings();
-  const live = useLiveSession(code, settings.listenerLanguage, forget);
+  const live = useLiveSession(code, settings.listenerLanguage, user !== null, forget);
   const status = live.session?.status;
 
   // Everyone in the session moves on when it ends. Opening it later still shows its captions.
@@ -61,8 +59,13 @@ function LiveSession({ code, user, config }: { code: string; user: User; config:
     else router.replace("/home");
   }, [router]);
 
+  const signIn = useCallback(() => {
+    rememberJoin(code); // Signing in leads straight back here.
+    router.push("/auth");
+  }, [code, router]);
+
   if (live.error) return <StatusScreen error message={live.error} onBack={leave} />;
   if (!live.session) return <StatusScreen message={t("session.joining")} onBack={leave} />;
   const View = live.role === "owner" ? HostView : ListenerView;
-  return <View live={live} config={config} user={user} onLeave={leave} />;
+  return <View live={live} config={config} user={user} onLeave={leave} onSignIn={signIn} />;
 }

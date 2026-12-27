@@ -50,6 +50,7 @@
     "android:dev": "expo run:android",
     "ios": "expo run:ios",
     "apk": "node scripts/build-apk.mjs",
+    "apk:emulator": "node scripts/build-apk.mjs --emulator",
     "lint": "expo lint",
     "typecheck": "tsc --noEmit"
   },

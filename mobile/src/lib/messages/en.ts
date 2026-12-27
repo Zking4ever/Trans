@@ -15,9 +15,9 @@ const messages = {
   "landing.intro": "One person speaks. Everyone in the room reads it and hears it in their own language, and can ask questions back.",
   "feature.translateTitle": "A translation for every listener",
   "feature.translateText": "Every listener picks their own language, including Amharic, Afaan Oromo and Sidama, next to the original words.",
-  "auth.titleJoin": "Sign in to join the session",
+  "auth.titleJoin": "Sign in to raise your hand",
   "auth.title": "Sign in to get started",
-  "auth.text": "Use your Google account to start your own sessions or join an existing one.",
+  "auth.text": "Use your Google account to start your own sessions, or to speak in someone else's.",
   "auth.google": "Continue with Google",
   "auth.errorCancelled": "Sign-in was cancelled. Try again when you are ready.",
   "auth.errorExpired": "That sign-in took too long. Please try again.",
@@ -181,6 +181,12 @@ const messages = {
   "scan.light": "Light",
   "engine.webspeech.name": "Phone",
   "share.send": "Share link",
+  "auth.textJoin": "Use your Google account and you will come straight back to the session.",
+  "landing.signIn": "Sign in",
+  "listener.signInText": "You can keep listening without an account. To speak, sign in with Google and you will come straight back here.",
+  "owner.guest": "Guest",
+  "home.noAccount": "No account is needed to listen.",
+  "home.hostSignIn": "Sign in with Google to start a session and invite others.",
 };
 
 export default messages;

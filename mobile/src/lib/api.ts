@@ -1,3 +1,4 @@
+import { randomUUID } from "expo-crypto";
 import { fetch } from "expo/fetch";
 import { useEffect, useState } from "react";
 import { currentText, errorText } from "./i18n";
@@ -60,8 +61,18 @@ export function setLogin(next: string | null, signedOut: () => void = () => {}) 
   onSignedOut = signedOut;
 }
 export const loginToken = () => token;
+
+const guestStore = createStore<string | null>("guest", null, (value) => value as string);
+
+/** Lets people listen without an account: a random key that tells this phone apart. */
+export function guestKey(): string {
+  const key = guestStore.get() ?? randomUUID();
+  if (!guestStore.get()) guestStore.set(key);
+  return key;
+}
+
 const authHeaders = (): Record<string, string> =>
-  token ? { Authorization: `Bearer ${token}` } : {};
+  token ? { Authorization: `Bearer ${token}` } : { "X-Guest": guestKey() };
 
 /** Turns a failed response into an `ApiError` in the app's language. */
 function toApiError(status: number, body: string): ApiError {

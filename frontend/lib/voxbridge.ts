@@ -19,15 +19,34 @@ const settingsStore = createStore<VoxSettings>("voxbridge_settings_v1", DEFAULT_
   ...(value as Partial<VoxSettings>),
 }));
 
-/** Applies the settings saved with the account, without sending them back. */
-export const applyAccountSettings = settingsStore.set;
+/** Changes the account does not have yet, such as those made before signing in. */
+const unsavedStore = createStore<Partial<VoxSettings> | null>(
+  "voxbridge_unsaved_settings",
+  null,
+  (value) => value as Partial<VoxSettings> | null
+);
+
+function saveToAccount(patch: Partial<VoxSettings>) {
+  unsavedStore.set({ ...unsavedStore.get(), ...patch });
+  // The change already works on this device; saving it to the account can fail quietly.
+  api.patch("/me", patch).then(
+    () => unsavedStore.set(null),
+    () => {}
+  );
+}
+
+/** Applies the settings saved with the account, except where this device has newer ones. */
+export function applyAccountSettings(saved: VoxSettings) {
+  const unsaved = unsavedStore.get();
+  settingsStore.set({ ...saved, ...unsaved });
+  if (unsaved) saveToAccount(unsaved);
+}
 
 export function useVoxSettings(): [VoxSettings, (patch: Partial<VoxSettings>) => void] {
   const settings = settingsStore.use();
   const updateSettings = (patch: Partial<VoxSettings>) => {
     settingsStore.set({ ...settingsStore.get(), ...patch });
-    // The change already works on this device; saving it to the account can fail quietly.
-    api.patch("/me", patch).catch(() => {});
+    saveToAccount(patch);
   };
   return [settings, updateSettings];
 }

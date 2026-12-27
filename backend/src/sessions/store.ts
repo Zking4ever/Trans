@@ -1,4 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
+import type { Person } from "../auth/guests.js";
 import type { Db } from "../db.js";
 
 export type SessionStatus = "waiting" | "live" | "ended";
@@ -91,23 +92,30 @@ export class SessionStore {
       .run(spokenLanguage, asrMethod, session.id);
   }
 
-  recordParticipant(sessionId: string, userId: string, language: string): void {
+  recordParticipant(sessionId: string, person: Person, language: string): void {
     const now = Date.now();
+    const [table, column] = person.isGuest
+      ? ["guest_participants", "guest_id"]
+      : ["participants", "user_id"];
     this.db
       .prepare(
-        `INSERT INTO participants (session_id, user_id, language, joined_at, last_seen_at)
+        `INSERT INTO ${table} (session_id, ${column}, language, joined_at, last_seen_at)
          VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (session_id, user_id) DO UPDATE SET
+         ON CONFLICT (session_id, ${column}) DO UPDATE SET
            language = excluded.language, last_seen_at = excluded.last_seen_at`
       )
-      .run(sessionId, userId, language, now, now);
+      .run(sessionId, person.id, language, now, now);
   }
 
-  wasParticipant(sessionId: string, userId: string): boolean {
+  wasParticipant(sessionId: string, personId: string): boolean {
     return Boolean(
       this.db
-        .prepare("SELECT 1 FROM participants WHERE session_id = ? AND user_id = ?")
-        .get(sessionId, userId)
+        .prepare(
+          `SELECT 1 FROM participants WHERE session_id = @sessionId AND user_id = @personId
+           UNION ALL
+           SELECT 1 FROM guest_participants WHERE session_id = @sessionId AND guest_id = @personId`
+        )
+        .get({ sessionId, personId })
     );
   }
 

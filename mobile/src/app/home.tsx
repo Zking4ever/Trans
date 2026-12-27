@@ -1,4 +1,4 @@
-import { Redirect, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, TextInput, View } from "react-native";
 import { Logo } from "@/components/Logo";
@@ -30,7 +30,6 @@ export default function Home() {
   const engine = useEngine(config, settings.asrMethod, settings.spokenLanguage);
   const micTested = useMicTested(engine?.id, settings.spokenLanguage);
 
-  if (!user) return <Redirect href="/auth" />;
   if (!config) {
     return configError ? (
       <StatusScreen error message={configError} onRetry={retry} />
@@ -81,21 +80,30 @@ export default function Home() {
           <View style={styles.actions}>
             <LanguageMenu />
             <IconButton icon="help-outline" label={t("home.help")} onPress={() => setSheet("help")} />
-            <Button
-              tone="tint"
-              label={initialsOf(user.name)}
-              accessibilityLabel={t("menu.account", { name: user.name })}
-              onPress={() => setSheet("account")}
-              style={styles.avatar}
-            />
+            {user ? (
+              <Button
+                tone="tint"
+                label={initialsOf(user.name)}
+                accessibilityLabel={t("menu.account", { name: user.name })}
+                onPress={() => setSheet("account")}
+                style={styles.avatar}
+              />
+            ) : (
+              <Button
+                label={t("landing.signIn")}
+                onPress={() => router.push("/auth")}
+                style={styles.signIn}
+              />
+            )}
           </View>
         </View>
       }
     >
-      <Txt kind="title">{t("home.hello", { name: user.name.split(" ")[0] })}</Txt>
+      {user && <Txt kind="title">{t("home.hello", { name: user.name.split(" ")[0] })}</Txt>}
 
       <Card>
         <Txt kind="heading">{t("home.joinTitle")}</Txt>
+        {!user && <Txt color={colors.muted}>{t("home.noAccount")}</Txt>}
         <Button icon="qr-code-scanner" label={t("home.scan")} onPress={() => router.push("/scan")} />
         <Txt kind="small" color={colors.muted} style={{ textAlign: "center" }}>
           {t("home.orCode")}
@@ -119,71 +127,86 @@ export default function Home() {
         {joinError && <Notice error>{joinError}</Notice>}
       </Card>
 
-      {/* The microphone test comes first: nobody can host without it. */}
-      <Card>
-        <Txt kind="heading">{t("home.hostTitle")}</Txt>
-        <Txt color={colors.muted}>{t("home.testText")}</Txt>
-        {engine ? (
-          <MicTest
-            key={`${engine.id}:${language.code}`}
-            engine={engine}
-            language={language}
-            canSwitch={canSwitchEngine(config, settings.asrMethod, language.code, engine.id)}
-          />
-        ) : (
-          <Notice>{t("home.chooseOther")}</Notice>
-        )}
-        <Button
-          icon="mic"
-          label={t("owner.start")}
-          disabled={!micTested}
-          busy={creating}
-          onPress={() => void host()}
-        />
-        {hostError && <Notice error>{hostError}</Notice>}
-      </Card>
+      {user ? (
+        <>
+          {/* The microphone test comes first: nobody can host without it. */}
+          <Card>
+            <Txt kind="heading">{t("home.hostTitle")}</Txt>
+            <Txt color={colors.muted}>{t("home.testText")}</Txt>
+            {engine ? (
+              <MicTest
+                key={`${engine.id}:${language.code}`}
+                engine={engine}
+                language={language}
+                canSwitch={canSwitchEngine(config, settings.asrMethod, language.code, engine.id)}
+              />
+            ) : (
+              <Notice>{t("home.chooseOther")}</Notice>
+            )}
+            <Button
+              icon="mic"
+              label={t("owner.start")}
+              disabled={!micTested}
+              busy={creating}
+              onPress={() => void host()}
+            />
+            {hostError && <Notice error>{hostError}</Notice>}
+          </Card>
 
-      <Card style={{ gap: 18 }}>
-        <Txt kind="heading">{t("home.settings")}</Txt>
-        <Select
-          label={t("home.spoken")}
-          hint={t("home.spokenHint")}
-          icon="record-voice-over"
-          value={settings.spokenLanguage}
-          options={languages}
-          onChange={(spokenLanguage) => updateSettings({ spokenLanguage })}
-        />
-        <Select
-          label={t("home.listener")}
-          hint={t(canTranslateTo ? "home.listenerHint" : "home.listenerMissing")}
-          icon="translate"
-          value={settings.listenerLanguage}
-          options={languages}
-          onChange={(listenerLanguage) => updateSettings({ listenerLanguage })}
-        />
-        <Select
-          label={t("home.method")}
-          hint={
-            engine
-              ? `${engineText(t, engine)} ${t("home.testBefore")}`
-              : t("home.noEngine", { language: languageName(appLanguage, language) })
-          }
-          icon="graphic-eq"
-          value={settings.asrMethod}
-          options={[
-            { value: "auto", label: t("home.auto") },
-            ...config.engines.map((option) => {
-              const name = engineLabel(t, option);
-              return {
-                value: option.id,
-                label: option.available ? name : t("engine.unavailable", { name }),
-                disabled: !option.available,
-              };
-            }),
-          ]}
-          onChange={(asrMethod) => updateSettings({ asrMethod })}
-        />
-      </Card>
+          <Card style={{ gap: 18 }}>
+            <Txt kind="heading">{t("home.settings")}</Txt>
+            <Select
+              label={t("home.spoken")}
+              hint={t("home.spokenHint")}
+              icon="record-voice-over"
+              value={settings.spokenLanguage}
+              options={languages}
+              onChange={(spokenLanguage) => updateSettings({ spokenLanguage })}
+            />
+            <Select
+              label={t("home.listener")}
+              hint={t(canTranslateTo ? "home.listenerHint" : "home.listenerMissing")}
+              icon="translate"
+              value={settings.listenerLanguage}
+              options={languages}
+              onChange={(listenerLanguage) => updateSettings({ listenerLanguage })}
+            />
+            <Select
+              label={t("home.method")}
+              hint={
+                engine
+                  ? `${engineText(t, engine)} ${t("home.testBefore")}`
+                  : t("home.noEngine", { language: languageName(appLanguage, language) })
+              }
+              icon="graphic-eq"
+              value={settings.asrMethod}
+              options={[
+                { value: "auto", label: t("home.auto") },
+                ...config.engines.map((option) => {
+                  const name = engineLabel(t, option);
+                  return {
+                    value: option.id,
+                    label: option.available ? name : t("engine.unavailable", { name }),
+                    disabled: !option.available,
+                  };
+                }),
+              ]}
+              onChange={(asrMethod) => updateSettings({ asrMethod })}
+            />
+          </Card>
+        </>
+      ) : (
+        <Card>
+          <Txt kind="heading">{t("home.hostTitle")}</Txt>
+          <Txt color={colors.muted}>{t("home.hostSignIn")}</Txt>
+          <Button
+            tone="tint"
+            icon="login"
+            label={t("landing.signIn")}
+            onPress={() => router.push("/auth")}
+          />
+        </Card>
+      )}
 
       {sheet === "help" && (
         <Sheet title={t("home.help")} onClose={() => setSheet(null)}>
@@ -193,7 +216,7 @@ export default function Home() {
           </View>
         </Sheet>
       )}
-      {sheet === "account" && (
+      {sheet === "account" && user && (
         <Sheet title={t("menu.signOutTitle")} onClose={() => setSheet(null)}>
           <View style={{ gap: 12, paddingVertical: 8 }}>
             <View>
@@ -207,7 +230,10 @@ export default function Home() {
               busy={signingOut}
               onPress={() => {
                 setSigningOut(true);
-                void signOut();
+                void signOut().then(() => {
+                  setSigningOut(false);
+                  setSheet(null);
+                });
               }}
             />
             <Button tone="plain" label={t("common.cancel")} onPress={() => setSheet(null)} />
@@ -229,6 +255,7 @@ const styles = StyleSheet.create({
   },
   actions: { flexDirection: "row", alignItems: "center", gap: 2 },
   avatar: { width: 40, height: 40, minHeight: 40, paddingHorizontal: 0, paddingVertical: 0 },
+  signIn: { minHeight: 40, paddingHorizontal: 16, paddingVertical: 6 },
   joinRow: { flexDirection: "row", gap: 8 },
   input: {
     flex: 1,

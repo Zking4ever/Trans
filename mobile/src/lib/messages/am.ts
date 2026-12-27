@@ -16,9 +16,9 @@ const messages: Record<keyof typeof en, string> = {
   "landing.intro": "አንድ ሰው ይናገራል። በክፍሉ ያሉ ሁሉ በራሳቸው ቋንቋ ያነባሉ፣ ይሰማሉ፣ ጥያቄም መጠየቅ ይችላሉ።",
   "feature.translateTitle": "ለእያንዳንዱ አድማጭ ትርጉም",
   "feature.translateText": "እያንዳንዱ አድማጭ አማርኛ፣ አፋን ኦሮሞና ሲዳምኛን ጨምሮ የራሱን ቋንቋ ይመርጣል፤ ዋናው ንግግርም አብሮ ይታያል።",
-  "auth.titleJoin": "ስብሰባውን ለመቀላቀል ይግቡ",
+  "auth.titleJoin": "እጅ ለማንሳት ይግቡ",
   "auth.title": "ለመጀመር ይግቡ",
-  "auth.text": "የራስዎን ስብሰባ ለመጀመር ወይም ያለውን ለመቀላቀል የGoogle መለያዎን ይጠቀሙ።",
+  "auth.text": "የራስዎን ስብሰባ ለመጀመር ወይም በሌላ ስብሰባ ላይ ለመናገር የGoogle መለያዎን ይጠቀሙ።",
   "auth.google": "በGoogle ይቀጥሉ",
   "auth.errorCancelled": "መግባቱ ተሰርዟል። ዝግጁ ሲሆኑ እንደገና ይሞክሩ።",
   "auth.errorExpired": "መግባቱ ብዙ ጊዜ ወስዷል። እባክዎ እንደገና ይሞክሩ።",
@@ -182,6 +182,12 @@ const messages: Record<keyof typeof en, string> = {
   "scan.light": "መብራት",
   "engine.webspeech.name": "ስልክ",
   "share.send": "ሊንኩን ያጋሩ",
+  "auth.textJoin": "የGoogle መለያዎን ይጠቀሙ፤ በቀጥታ ወደ ስብሰባው ይመለሳሉ።",
+  "landing.signIn": "ይግቡ",
+  "listener.signInText": "ያለ መለያ ማዳመጥዎን መቀጠል ይችላሉ። ለመናገር ግን በGoogle ይግቡ፤ ከዚያ በቀጥታ ወደዚህ ይመለሳሉ።",
+  "owner.guest": "እንግዳ",
+  "home.noAccount": "ለማዳመጥ መለያ አያስፈልግም።",
+  "home.hostSignIn": "ስብሰባ ለመጀመርና ሌሎችን ለመጋበዝ በGoogle ይግቡ።",
 };
 
 export default messages;

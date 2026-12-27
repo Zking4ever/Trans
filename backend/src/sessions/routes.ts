@@ -1,7 +1,7 @@
 import type { FastifyInstance } from "fastify";
 import QRCode from "qrcode";
 import { z } from "zod";
-import { perPerson, requireUser } from "../auth/routes.js";
+import { perPerson, requirePerson, requireUser } from "../auth/routes.js";
 import type { UserStore } from "../auth/users.js";
 import { type Config, joinUrl } from "../config.js";
 import { AppError } from "../errors.js";
@@ -73,9 +73,9 @@ export function registerSessionRoutes(
     "/api/sessions/:code/captions/:segmentId/speech",
     { config: perPerson(60) },
     async (request, reply) => {
-      const user = requireUser(request, users);
+      const person = requirePerson(request, users);
       const session = find(request.params.code);
-      if (session.ownerId !== user.id && !sessions.wasParticipant(session.id, user.id)) {
+      if (session.ownerId !== person.id && !sessions.wasParticipant(session.id, person.id)) {
         throw new AppError(403, "not_joined", "Join the session first.");
       }
       const { segmentId, language } = speechSchema.parse({ ...request.params, ...request.query });

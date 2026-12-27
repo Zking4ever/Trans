@@ -25,6 +25,8 @@ const schema = z.object({
 
   GOOGLE_CLIENT_ID: optional,
   GOOGLE_CLIENT_SECRET: optional,
+  /** The first admin. They can make other people admins on the dashboard. */
+  ADMIN_EMAIL: optional.pipe(z.email().toLowerCase().optional()),
   LOGIN_DAYS: z.coerce.number().positive().default(30),
 
   /** Turns on Addis AI for speech recognition, translation and reading captions aloud. */

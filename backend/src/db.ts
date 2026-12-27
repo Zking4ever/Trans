@@ -71,6 +71,28 @@ const MIGRATIONS = [
   `,
   // Who said it. Empty for captions from before listeners could speak: the host.
   "ALTER TABLE segments ADD COLUMN speaker_id TEXT REFERENCES users(id) ON DELETE SET NULL",
+  // People who listened without an account.
+  `
+  CREATE TABLE guest_participants (
+    session_id   TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    guest_id     TEXT NOT NULL,
+    language     TEXT NOT NULL,
+    joined_at    INTEGER NOT NULL,
+    last_seen_at INTEGER NOT NULL,
+    PRIMARY KEY (session_id, guest_id)
+  );
+  `,
+  // Admins are kept by email (in lower case), so they can be added before they first sign in.
+  `
+  CREATE TABLE admins (
+    email      TEXT PRIMARY KEY,
+    added_by   TEXT,
+    created_at INTEGER NOT NULL
+  );
+  ALTER TABLE users ADD COLUMN blocked_at INTEGER;
+  CREATE INDEX users_email ON users(LOWER(email));
+  CREATE INDEX segments_speaker ON segments(speaker_id);
+  `,
 ];
 
 export function openDb(path: string): Db {

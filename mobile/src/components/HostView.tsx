@@ -268,7 +268,7 @@ export function HostView({ live, config, onLeave }: SessionViewProps) {
               ) : (
                 <View key={listener.id} style={styles.person}>
                   <Person
-                    name={listener.name}
+                    name={listener.isGuest ? t("owner.guest") : listener.name}
                     detail={t(
                       listener.id === guest?.id ? "owner.hasMicShort" : "owner.isListening",
                       { language: languageName(listener.language) }

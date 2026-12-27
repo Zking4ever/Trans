@@ -9,6 +9,7 @@ export interface User {
   spokenLanguage: string;
   listenerLanguage: string;
   asrMethod: string;
+  isAdmin: boolean;
 }
 
 export interface GoogleProfile {
@@ -24,7 +25,12 @@ const USER_COLUMNS = `
   u.id, u.email, u.name, u.avatar_url AS avatarUrl,
   u.spoken_language AS spokenLanguage,
   u.listener_language AS listenerLanguage,
-  u.asr_method AS asrMethod`;
+  u.asr_method AS asrMethod,
+  EXISTS (SELECT 1 FROM admins a WHERE a.email = LOWER(u.email)) AS isAdmin`;
+
+/** SQLite has no booleans. */
+const toUser = (row: unknown) =>
+  row ? { ...(row as User), isAdmin: Boolean((row as User).isAdmin) } : undefined;
 
 /** Only hashes are stored, so a leaked database does not leak usable logins. */
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -52,9 +58,11 @@ export class UserStore {
   }
 
   get(id: string): User | undefined {
-    return this.db.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`).get(id) as
-      | User
-      | undefined;
+    return toUser(this.db.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`).get(id));
+  }
+
+  isBlocked(id: string): boolean {
+    return this.db.prepare("SELECT blocked_at FROM users WHERE id = ?").pluck().get(id) != null;
   }
 
   updatePreferences(user: User, patch: Partial<Preferences>): User {
@@ -87,12 +95,14 @@ export class UserStore {
 
   findByToken(token: string | undefined): User | undefined {
     if (!token) return undefined;
-    return this.db
-      .prepare(
-        `SELECT ${USER_COLUMNS} FROM logins l JOIN users u ON u.id = l.user_id
-         WHERE l.token_hash = ? AND l.expires_at > ?`
-      )
-      .get(hashToken(token), Date.now()) as User | undefined;
+    return toUser(
+      this.db
+        .prepare(
+          `SELECT ${USER_COLUMNS} FROM logins l JOIN users u ON u.id = l.user_id
+           WHERE l.token_hash = ? AND l.expires_at > ?`
+        )
+        .get(hashToken(token), Date.now())
+    );
   }
 
   /** Starts the login's time limit again. */

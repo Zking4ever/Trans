@@ -1,9 +1,11 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CaptionBox, TextSizeButtons } from "@/components/CaptionBox";
 import { CaptionText } from "@/components/CaptionText";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { Elapsed } from "@/components/Elapsed";
 import { LanguageMenu } from "@/components/LanguageMenu";
 import { Notice } from "@/components/Notice";
@@ -18,7 +20,7 @@ import { useEndedRedirect } from "@/lib/useEndedRedirect";
 import { useText } from "@/lib/i18n";
 import { useLiveSession } from "@/lib/useLiveSession";
 import { unlockAudio, useHasVoice, useReadAloud } from "@/lib/useSpeech";
-import { useUser } from "@/lib/useUser";
+import { signInHref, useVisitor } from "@/lib/useUser";
 import { useVoxSettings } from "@/lib/voxbridge";
 
 /** Buttons with the icon above the text. */
@@ -31,17 +33,28 @@ function SessionListenerContent() {
   const sessionCode = useSearchParams().get("code") ?? "";
 
   const { t } = useText();
-  const { user, error: userError } = useUser();
+  const { user, error: userError } = useVisitor();
   const config = useAppConfig();
   const [settings, updateSettings] = useVoxSettings();
   const language = settings.listenerLanguage;
-  const live = useLiveSession(sessionCode, language, user !== null);
+  // Listening needs no account. Speaking does.
+  const visitor = user ? "user" : user === null ? "guest" : null;
+  const homeHref = user ? "/home" : "/";
+  const signIn = signInHref(`/session/listener?code=${sessionCode}`);
+  const [askSignIn, setAskSignIn] = useState(false);
+  const live = useLiveSession(sessionCode, language, visitor);
   const { session, role, request, handRaised, micOn, startSpeaking, pauseSpeaking } = live;
   const { sendInterim, sendFinal } = live;
 
   const [readAloud, setReadAloud] = useState(false);
-  // Next.js keeps this page's state after leaving it, so reading aloud is switched off here.
-  useEffect(() => () => setReadAloud(false), []);
+  // Next.js keeps this page's state after leaving it, so both are switched off here.
+  useEffect(
+    () => () => {
+      setReadAloud(false);
+      setAskSignIn(false);
+    },
+    []
+  );
   const hasDeviceVoice = useHasVoice(language);
   const hasVoice = hasDeviceVoice || Boolean(config?.voices.includes(language));
   const isListening = readAloud && hasVoice;
@@ -78,8 +91,10 @@ function SessionListenerContent() {
     if (role === "owner") router.replace(`/session/owner?code=${sessionCode}`);
   }, [role, router, sessionCode]);
 
-  if (userError || live.error) return <StatusScreen message={userError ?? live.error!} isError />;
-  if (!user || !config || !session || role !== "listener") {
+  if (userError || live.error) {
+    return <StatusScreen message={userError ?? live.error!} isError homeHref={homeHref} />;
+  }
+  if (!visitor || !config || !session || role !== "listener") {
     return <StatusScreen message={t("session.joining")} />;
   }
 
@@ -87,7 +102,7 @@ function SessionListenerContent() {
     config.languages.find((l) => l.code === code)?.label ?? code;
   const ended = session.status === "ended";
   const { guest } = session;
-  const hasMic = guest?.id === user.id;
+  const hasMic = guest !== null && guest.id === user?.id;
   const originalLanguage = guest?.language ?? session.spokenLanguage;
   const speaking =
     session.status === "live" && (guest !== null || session.hostOnline) && live.connected;
@@ -133,7 +148,7 @@ function SessionListenerContent() {
       <header className="w-full border-b border-outline-variant bg-surface-container-lowest">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:px-8">
           <div className="flex items-center gap-4">
-            <Logo href="/home" compact />
+            <Logo href={homeHref} compact />
           </div>
 
           <div className="flex items-center gap-2">
@@ -144,7 +159,16 @@ function SessionListenerContent() {
               {session.code}
             </span>
             <LanguageMenu />
-            <UserMenu user={user} />
+            {user ? (
+              <UserMenu user={user} />
+            ) : (
+              <Link
+                href={signIn}
+                className="whitespace-nowrap rounded-full bg-primary-container px-4 py-2 font-body text-label-lg text-on-primary-container transition-colors duration-state-change hover:bg-primary focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                {t("landing.signIn")}
+              </Link>
+            )}
           </div>
         </div>
       </header>
@@ -250,7 +274,9 @@ function SessionListenerContent() {
               id="btn-raise-hand"
               type="button"
               aria-pressed={handRaised}
-              onClick={() => void request("listener:hand", { raised: !handRaised })}
+              onClick={() =>
+                user ? void request("listener:hand", { raised: !handRaised }) : setAskSignIn(true)
+              }
               disabled={ended || !live.connected}
               className={`${DOCK_BUTTON} border border-outline-variant transition-colors duration-state-change focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary cursor-pointer ${
                 handRaised
@@ -273,7 +299,7 @@ function SessionListenerContent() {
             <button
               id="btn-stop"
               type="button"
-              onClick={() => router.push("/home")}
+              onClick={() => router.push(homeHref)}
               className={`${DOCK_BUTTON} bg-error text-on-error transition-opacity duration-state-change hover:opacity-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-error cursor-pointer`}
             >
               <span
@@ -399,6 +425,15 @@ function SessionListenerContent() {
           </div>
         </section>
       </main>
+      {askSignIn && (
+        <ConfirmDialog
+          title={t("auth.titleJoin")}
+          message={t("listener.signInText")}
+          confirmLabel={t("landing.signIn")}
+          onConfirm={() => router.push(signIn)}
+          onCancel={() => setAskSignIn(false)}
+        />
+      )}
     </div>
   );
 }

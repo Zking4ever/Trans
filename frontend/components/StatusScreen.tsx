@@ -4,7 +4,15 @@ import Link from "next/link";
 import { useText } from "@/lib/i18n";
 
 /** Full-page message for loading and for errors that stop the page from working. */
-export function StatusScreen({ message, isError = false }: { message: string; isError?: boolean }) {
+export function StatusScreen({
+  message,
+  isError = false,
+  homeHref = "/home",
+}: {
+  message: string;
+  isError?: boolean;
+  homeHref?: string;
+}) {
   const { t } = useText();
   return (
     <main className="min-h-screen flex flex-col items-center justify-center gap-5 bg-surface px-6 text-center">
@@ -16,7 +24,7 @@ export function StatusScreen({ message, isError = false }: { message: string; is
       </p>
       {isError && (
         <Link
-          href="/home"
+          href={homeHref}
           className="rounded-full bg-primary-container px-6 py-2.5 font-body text-label-lg text-on-primary-container transition-colors duration-state-change hover:bg-primary"
         >
           {t("common.backHome")}

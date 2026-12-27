@@ -30,12 +30,18 @@ export async function startApp(services: Services = {}, env: Record<string, stri
     },
     /** Connects like the phone app, which has no cookies. */
     connectApp(token: string) {
+      return this.connectWith({ token });
+    },
+    connectGuest(guest: string) {
+      return this.connectWith({ guest });
+    },
+    connectWith(auth: Record<string, string>) {
       const socket = io(`http://127.0.0.1:${port}`, {
         path: "/api/realtime",
         addTrailingSlash: false,
         transports: ["websocket"],
         extraHeaders: { origin: ORIGIN },
-        auth: { token },
+        auth,
         reconnection: false,
         forceNew: true,
       });

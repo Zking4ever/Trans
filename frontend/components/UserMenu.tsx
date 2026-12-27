@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { useText } from "@/lib/i18n";
@@ -26,6 +27,14 @@ export function UserMenu({ user }: { user: User }) {
       <div className="absolute right-0 z-10 mt-2 w-60 rounded-md border border-outline-variant bg-surface-container-lowest p-4 shadow-md">
         <p className="font-body text-label-lg text-on-surface truncate">{user.name}</p>
         <p className="font-body text-label-sm text-on-surface-variant truncate">{user.email}</p>
+        {user.isAdmin && (
+          <Link
+            href="/admin"
+            className="mt-3 block w-full rounded-full bg-primary-tint px-4 py-2 text-center font-body text-label-lg text-on-primary-tint transition-colors duration-state-change hover:bg-primary hover:text-on-primary"
+          >
+            {t("menu.admin")}
+          </Link>
+        )}
         <button
           type="button"
           onClick={signOut}

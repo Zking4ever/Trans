@@ -19,16 +19,34 @@ const settingsStore = createStore<Settings>("settings", DEFAULT_SETTINGS, (value
   ...(value as Partial<Settings>),
 }));
 
-/** Applies the settings saved with the account, without sending them back. */
-export const applyAccountSettings = ({ spokenLanguage, listenerLanguage, asrMethod }: Settings) =>
-  settingsStore.set({ spokenLanguage, listenerLanguage, asrMethod });
+/** Changes the account does not have yet, such as those made before signing in. */
+const unsavedStore = createStore<Partial<Settings> | null>(
+  "unsaved_settings",
+  null,
+  (value) => value as Partial<Settings> | null
+);
+
+function saveToAccount(patch: Partial<Settings>) {
+  unsavedStore.set({ ...unsavedStore.get(), ...patch });
+  // The change already works on this phone; saving it to the account can fail quietly.
+  api.patch("/me", patch).then(
+    () => unsavedStore.set(null),
+    () => {}
+  );
+}
+
+/** Applies the settings saved with the account, except where this phone has newer ones. */
+export function applyAccountSettings({ spokenLanguage, listenerLanguage, asrMethod }: Settings) {
+  const unsaved = unsavedStore.get();
+  settingsStore.set({ spokenLanguage, listenerLanguage, asrMethod, ...unsaved });
+  if (unsaved) saveToAccount(unsaved);
+}
 
 export function useSettings(): [Settings, (patch: Partial<Settings>) => void] {
   const settings = settingsStore.use();
   const update = (patch: Partial<Settings>) => {
     settingsStore.set({ ...settingsStore.get(), ...patch });
-    // The change already works on this phone; saving it to the account can fail quietly.
-    api.patch("/me", patch).catch(() => {});
+    saveToAccount(patch);
   };
   return [settings, update];
 }

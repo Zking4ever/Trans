@@ -277,3 +277,56 @@ it("gives the microphone to one listener at a time", async () => {
   await again.emitWithAck("speaker:done");
   await done;
 });
+
+it("lets guests listen without an account, but not speak or host", async () => {
+  server = await startApp({
+    translationProviders: [fake("backup")],
+    voice: { languages: ["am"], speak: async () => Buffer.from("clip") },
+  });
+  const hostUser = server.signIn("host");
+  const code = await createSession(hostUser.cookie);
+  const host = server.connect(hostUser.cookie);
+  await host.emitWithAck("session:join", { code, language: "en" });
+  await host.emitWithAck("host:start");
+
+  const key = "a".repeat(48);
+  const guest = server.connectGuest(key);
+  const arrived = next<{ id: string; isGuest: boolean }[]>(host, "session:listeners", (l) => l.length === 1);
+  const joined = await guest.emitWithAck("session:join", { code, language: "am" });
+  expect(joined.data.role).toBe("listener");
+  const [seen] = await arrived;
+  expect(seen).toMatchObject({ isGuest: true });
+  expect(JSON.stringify(seen)).not.toContain(key); // It would let the host pose as the guest.
+
+  expect((await guest.emitWithAck("listener:hand", { raised: true })).code).toBe("signed_out");
+  expect((await guest.emitWithAck("speaker:start", { language: "am" })).code).toBe("no_mic");
+  expect((await guest.emitWithAck("host:end")).code).toBe("not_host");
+
+  const segment = next<{ id: number }>(guest, "transcript:segment");
+  const translated = next<{ text: string }>(guest, "transcript:translation");
+  await host.emitWithAck("speech:final", { text: "hello" });
+  expect((await translated).text).toBe("[am] Hello");
+  const { id } = await segment;
+  const listen = async (guestKey?: string) => {
+    const url = `/api/sessions/${code}/captions/${id}/speech?language=am`;
+    return (await server.app.inject({ url, headers: guestKey ? { "x-guest": guestKey } : {} })).statusCode;
+  };
+  expect(await listen(key)).toBe(200);
+  expect(await listen("b".repeat(48))).toBe(403);
+  expect(await listen()).toBe(401);
+
+  // Afterwards the captions stay readable for the guest who was there, and nobody else.
+  await host.emitWithAck("host:end");
+  const again = await guest.emitWithAck("session:join", { code, language: "am" });
+  expect(again.data.segments).toHaveLength(1);
+  const stranger = server.connectGuest("b".repeat(48));
+  expect((await stranger.emitWithAck("session:join", { code, language: "am" })).code).toBe("ended");
+});
+
+it("notices an ended login instead of treating the person as a guest", async () => {
+  server = await startApp();
+  const refused = next<Error>(server.connectApp("ended"), "connect_error");
+  expect((await refused).message).toBe("signed_out");
+  const weak = next<Error>(server.connectGuest("short"), "connect_error");
+  expect((await weak).message).toBe("signed_out");
+});

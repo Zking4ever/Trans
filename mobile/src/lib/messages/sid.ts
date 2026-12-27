@@ -17,9 +17,9 @@ const messages: Record<keyof typeof en, string> = {
   "landing.intro": "Mitte manni cooyi'ra. Kifile giddo noohu baalu umisi afiitenni nabbabaanna macciishsha dandaanno, hattono xa'mo dawara dandaanno.",
   "feature.translateTitle": "Baalu macciishshaanchoho tiruwa",
   "feature.translateText": "Mittu mittunku macciishshaanchi, umisi afii ledo, Amaru afii, Afaan Oromootinna Sidaamu afii dikaanni, kumi qaalli ragaanni dooranna.",
-  "auth.titleJoin": "Seyishshote giddonni qoodatenni kume/borreessi'ri",
+  "auth.titleJoin": "Anga kaysate e'e",
   "auth.title": "Hanafaamo gede iillu",
-  "auth.text": "Ummo gariinni giddo fulaate woy nooho giddo e'ate Google akkawuntikki horoonsiri.",
+  "auth.text": "Umikki seeshine hanafate woy wole seeshinera coy'rate Google akkawuntikki horoonsiri.",
   "auth.google": "Google-nni suffisi",
   "auth.errorCancelled": "E'a hunaanni. Maaxxe yiteenatena xa'mi.",
   "auth.errorExpired": "Heero e'attanni lowo yanna adhiteenna keeshshitu. Maaxxe asse huuccato galattonni anga hosiisi.",
@@ -183,6 +183,12 @@ const messages: Record<keyof typeof en, string> = {
   "scan.light": "Xawa",
   "engine.webspeech.name": "Bilbila",
   "share.send": "Linke beehi",
+  "auth.textJoin": "Google akkawuntikki horoonsiri, hakkiinni seeshinete higatto.",
+  "landing.signIn": "E'e",
+  "listener.signInText": "Akkawunte nookkiha macciishsha dandaatto. Coy'rate kayinni Google-nni e'e, hakkiinni konne bayichira higatto.",
+  "owner.guest": "Wosincho",
+  "home.noAccount": "Macciishshate akkawunte dihasiissanno.",
+  "home.hostSignIn": "Seeshine hanafatenna woloota koyisate Google-nni e'e.",
 };
 
 export default messages;

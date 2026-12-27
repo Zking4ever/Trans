@@ -1,7 +1,7 @@
 import type { FastifyBaseLogger } from "fastify";
 import type { Server, Socket } from "socket.io";
 import { z } from "zod";
-import type { User } from "../auth/users.js";
+import type { Person } from "../auth/guests.js";
 import { type Config, joinUrl } from "../config.js";
 import { AppError } from "../errors.js";
 import { isLanguage } from "../languages.js";
@@ -10,7 +10,7 @@ import { cleanText, TranscriptCleaner } from "../text/cleaner.js";
 import type { Translator } from "../translation/translator.js";
 
 interface Listener {
-  user: User;
+  person: Person;
   handRaised: boolean;
   /** One person can have several tabs open, each with its own language. */
   tabs: Map<string, string>;
@@ -95,7 +95,7 @@ export class SessionHub {
     }
   }
 
-  connect(socket: Socket, user: User): void {
+  connect(socket: Socket, person: Person): void {
     let windowStart = 0;
     let events = 0;
 
@@ -137,12 +137,12 @@ export class SessionHub {
     };
     const listener = () => {
       const connection = this.connections.get(socket.id);
-      const entry = connection?.live.listeners.get(user.id);
+      const entry = connection?.live.listeners.get(person.id);
       if (!connection || !entry) throw new AppError(403, "not_joined", "Join the session first.");
       return { live: connection.live, entry };
     };
 
-    on("session:join", schemas.join, (input) => this.join(socket, user, input));
+    on("session:join", schemas.join, (input) => this.join(socket, person, input));
 
     on("listener:language", schemas.language, (input) => {
       const { live, entry } = listener();
@@ -151,14 +151,17 @@ export class SessionHub {
       if (previous) socket.leave(languageRoom(session, previous));
       entry.tabs.set(socket.id, input.language);
       socket.join(languageRoom(session, input.language));
-      this.sessions.recordParticipant(session.id, user.id, input.language);
+      this.sessions.recordParticipant(session.id, person, input.language);
       this.announceListeners(live);
       return { segments: this.segmentsFor(session, input.language) };
     });
 
     on("listener:hand", schemas.hand, ({ raised }) => {
       const { live, entry } = listener();
-      if (raised && live.guest?.userId === user.id) return; // Already has the microphone.
+      if (raised && person.isGuest) {
+        throw new AppError(401, "signed_out", "Sign in to raise your hand.");
+      }
+      if (raised && live.guest?.userId === person.id) return; // Already has the microphone.
       this.setHand(live, entry, raised);
     });
 
@@ -174,7 +177,7 @@ export class SessionHub {
       this.setHand(live, entry, false);
       this.setGuest(live, {
         userId,
-        name: entry.user.name,
+        name: entry.person.name,
         language: [...entry.tabs.values()].at(-1)!,
         tab: null,
         micOn: false,
@@ -189,7 +192,7 @@ export class SessionHub {
 
     const guest = () => {
       const { live } = listener();
-      if (live.guest?.userId !== user.id) {
+      if (live.guest?.userId !== person.id) {
         throw new AppError(409, "no_mic", "You do not have the microphone right now.");
       }
       return { live, speaker: live.guest };
@@ -269,7 +272,41 @@ export class SessionHub {
       this.addSpeech(live, speaker, text);
     });
 
-    socket.on("disconnect", () => this.leave(socket, user));
+    socket.on("disconnect", () => this.leave(socket, person));
+  }
+
+  /** Sessions with someone in them, or still live, for the admin dashboard. */
+  overview() {
+    return [...this.live.values()]
+      .map((live) => ({
+        id: live.session.id,
+        code: live.session.code,
+        ownerId: live.session.ownerId,
+        ownerName: live.session.ownerName,
+        status: live.session.status,
+        spokenLanguage: live.session.spokenLanguage,
+        startedAt: live.session.startedAt,
+        hostOnline: live.hostTabs.size > 0,
+        speaker: (live.guest ?? live.host).micOn ? (live.guest ?? live.host).name : null,
+        listeners: live.listeners.size,
+        guests: [...live.listeners.values()].filter(({ person }) => person.isGuest).length,
+        languages: [
+          ...new Set([...live.listeners.values()].flatMap(({ tabs }) => [...tabs.values()])),
+        ],
+      }))
+      .sort((a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0));
+  }
+
+  /** Ends a session for everyone in it, as if its host had. */
+  endSession(session: Session): void {
+    this.end(this.open(session));
+  }
+
+  /** Closes every connection a person has. */
+  disconnect(userId: string): void {
+    for (const socket of this.io.sockets.sockets.values()) {
+      if ((socket.data.person as Person | undefined)?.id === userId) socket.disconnect(true);
+    }
   }
 
   private open(session: Session): LiveSession {
@@ -299,16 +336,16 @@ export class SessionHub {
     return live;
   }
 
-  private join(socket: Socket, user: User, input: { code: string; language: string }) {
+  private join(socket: Socket, person: Person, input: { code: string; language: string }) {
     const session = this.sessions.findByCode(input.code);
     if (!session) {
       throw new AppError(404, "not_found", "No session has this code. Check it and try again.");
     }
-    const isHost = session.ownerId === user.id;
+    const isHost = session.ownerId === person.id;
 
     if (session.status === "ended") {
       // The transcript stays readable, but only for people who were there.
-      if (!isHost && !this.sessions.wasParticipant(session.id, user.id)) {
+      if (!isHost && !this.sessions.wasParticipant(session.id, person.id)) {
         throw new AppError(410, "ended", "This session has already ended.");
       }
       return {
@@ -318,7 +355,7 @@ export class SessionHub {
       };
     }
 
-    this.leave(socket, user); // Joining twice from one tab must not count twice.
+    this.leave(socket, person); // Joining twice from one tab must not count twice.
     const live = this.open(session);
     this.connections.set(socket.id, { live, isHost });
     socket.join(room(session));
@@ -330,15 +367,15 @@ export class SessionHub {
       live.endTimer = null;
       this.announceState(live);
     } else {
-      let entry = live.listeners.get(user.id);
+      let entry = live.listeners.get(person.id);
       if (!entry) {
-        entry = { user, handRaised: false, tabs: new Map() };
-        live.listeners.set(user.id, entry);
+        entry = { person, handRaised: false, tabs: new Map() };
+        live.listeners.set(person.id, entry);
       }
       entry.tabs.set(socket.id, input.language);
-      if (live.guest?.userId === user.id && live.guestTimer) clearTimeout(live.guestTimer);
+      if (live.guest?.userId === person.id && live.guestTimer) clearTimeout(live.guestTimer);
       socket.join(languageRoom(session, input.language));
-      this.sessions.recordParticipant(session.id, user.id, input.language);
+      this.sessions.recordParticipant(session.id, person, input.language);
       this.announceListeners(live);
     }
 
@@ -349,11 +386,11 @@ export class SessionHub {
         ? this.sessions.recentSegments(session.id, session.spokenLanguage)
         : this.segmentsFor(live.session, input.language),
       listeners: isHost ? this.describeListeners(live) : undefined,
-      handRaised: live.listeners.get(user.id)?.handRaised ?? false,
+      handRaised: live.listeners.get(person.id)?.handRaised ?? false,
     };
   }
 
-  private leave(socket: Socket, user: User): void {
+  private leave(socket: Socket, person: Person): void {
     const connection = this.connections.get(socket.id);
     if (!connection) return;
     this.connections.delete(socket.id);
@@ -369,16 +406,16 @@ export class SessionHub {
         this.announceState(live);
       }
     } else {
-      const entry = live.listeners.get(user.id);
+      const entry = live.listeners.get(person.id);
       entry?.tabs.delete(socket.id);
-      if (entry?.tabs.size === 0) live.listeners.delete(user.id);
+      if (entry?.tabs.size === 0) live.listeners.delete(person.id);
       const { guest } = live;
-      if (guest?.userId === user.id) {
+      if (guest?.userId === person.id) {
         if (guest.tab === socket.id) {
           this.releaseMic(guest);
           this.announceState(live);
         }
-        if (!live.listeners.has(user.id)) {
+        if (!live.listeners.has(person.id)) {
           if (live.guestTimer) clearTimeout(live.guestTimer);
           live.guestTimer = setTimeout(() => this.setGuest(live, null), GUEST_GRACE_MS);
           live.guestTimer.unref();
@@ -520,10 +557,11 @@ export class SessionHub {
   }
 
   private describeListeners(live: LiveSession) {
-    return [...live.listeners.values()].map(({ user, handRaised, tabs }) => ({
-      id: user.id,
-      name: user.name,
-      avatarUrl: user.avatarUrl,
+    return [...live.listeners.values()].map(({ person, handRaised, tabs }) => ({
+      id: person.id,
+      name: person.name,
+      isGuest: person.isGuest ?? false,
+      avatarUrl: person.avatarUrl,
       language: [...tabs.values()].at(-1),
       handRaised,
     }));
