@@ -1,0 +1,4 @@
+// Loaded last. seek(t) draws the film at t seconds; add ?play to the address to watch it.
+window.seek=t=>{for(const s of scenes){const on=t>=s.a&&t<s.b;s.el.style.display=on?'block':'none';if(on)s.run(t-s.a)}};
+window.ready=(async()=>{const q=await(await fetch(window.QR||'qr.svg').catch(()=>({text:()=>''}))).text().catch(()=>'');document.querySelectorAll('.qr').forEach(e=>e.innerHTML=q);scenes.forEach(s=>s.el.style.display='block');await new Promise(r=>setTimeout(r,2500));await document.fonts.ready;seek(0);return [...document.fonts].filter(f=>f.status==='loaded').map(f=>f.family).filter((v,i,a)=>a.indexOf(v)===i)})();
+if(new URLSearchParams(location.search).has('play')){const t0=performance.now();ready.then(()=>{const st=performance.now();(function f(){seek((performance.now()-st)/1000%DUR);requestAnimationFrame(f)})()})}
