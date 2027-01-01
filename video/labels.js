@@ -1,2 +1,0 @@
-// Step labels laid over the filmed phone-scanning scene (transparent PNGs).
-const DUR=5;['Start a session','Share the QR code','Open the app','Scan to join','You’re in'].forEach((x,i)=>scene(i,i+1,el=>{const e=mk(el,'a row',`<span style="width:92px;height:92px;border-radius:50%;background:#393DB4;color:#fff;display:grid;place-items:center">${i==4?ic('check','font-size:60px'):i+1}</span>${x}`,'background:#fff;border-radius:99px;padding:18px 56px 18px 20px;gap:28px;font:600 62px Outfit;box-shadow:0 18px 60px rgba(0,0,0,.45);white-space:nowrap');return()=>P(e,{y:-700})}));

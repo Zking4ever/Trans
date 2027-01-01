@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Analytics } from "@vercel/analytics/next";
 import { DocumentLanguage } from "@/components/DocumentLanguage";
 import "./globals.css";
 
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-screen bg-surface text-on-surface font-body antialiased flex flex-col">
         <DocumentLanguage />
         {children}
+        <Analytics />
       </body>
     </html>
   );
