@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 /** `npm run dev` uses the backend on this computer, and the deployed site uses Render. */
+// const backendUrl = "http://localhost:3000";
 const backendUrl = "https://trans-2gr5.onrender.com";
 
 const nextConfig: NextConfig = {
