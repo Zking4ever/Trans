@@ -19,8 +19,8 @@ const createSession = async (cookie: string) =>
 
 it("makes the email from the settings an admin, and nobody else", async () => {
   server = await start();
-  const boss = server.signIn("boss");
-  const user = server.signIn("sara");
+  const boss = (await server.signIn("boss"));
+  const user = (await server.signIn("sara"));
   expect((await call(boss.cookie, "GET", "/me")).body.isAdmin).toBe(true);
   expect((await call(user.cookie, "GET", "/me")).body.isAdmin).toBe(false);
 
@@ -40,7 +40,7 @@ it("makes the email from the settings an admin, and nobody else", async () => {
 
 it("adds admins by email, before or after they sign in, and protects the first one", async () => {
   server = await start();
-  const boss = server.signIn("boss");
+  const boss = (await server.signIn("boss"));
   const added = await call(boss.cookie, "PUT", "/admin/admins/Tola@Example.com");
   expect(added.body.admins).toMatchObject([
     { email: "boss@example.com", name: "boss", permanent: true },
@@ -48,7 +48,7 @@ it("adds admins by email, before or after they sign in, and protects the first o
   ]);
   expect((await call(boss.cookie, "PUT", "/admin/admins/nonsense")).status).toBe(400);
 
-  const tola = server.signIn("tola");
+  const tola = (await server.signIn("tola"));
   expect((await call(tola.cookie, "GET", "/admin/stats")).status).toBe(200);
   expect((await call(tola.cookie, "DELETE", "/admin/admins/boss@example.com")).body.code).toBe("first_admin");
   expect((await call(tola.cookie, "DELETE", "/admin/admins/tola@example.com")).body.code).toBe("own_admin");
@@ -60,8 +60,8 @@ it("adds admins by email, before or after they sign in, and protects the first o
 
 it("shows running sessions with their listeners, and ends them for everyone", async () => {
   server = await start();
-  const boss = server.signIn("boss");
-  const hostUser = server.signIn("host");
+  const boss = (await server.signIn("boss"));
+  const hostUser = (await server.signIn("host"));
   const code = await createSession(hostUser.cookie);
   const host = server.connect(hostUser.cookie);
   await host.emitWithAck("session:join", { code, language: "en" });
@@ -90,8 +90,8 @@ it("blocks someone: signed out, disconnected, sessions ended, and unable to sign
     exchange: async () => ({ sub: "host", name: "host", email: "host@example.com", picture: null }),
   };
   server = await start(google);
-  const boss = server.signIn("boss");
-  const hostUser = server.signIn("host");
+  const boss = (await server.signIn("boss"));
+  const hostUser = (await server.signIn("host"));
   const code = await createSession(hostUser.cookie);
   const host = server.connect(hostUser.cookie);
   await host.emitWithAck("session:join", { code, language: "en" });
@@ -123,9 +123,9 @@ it("blocks someone: signed out, disconnected, sessions ended, and unable to sign
 
 it("deletes an account with its sessions and its words in other sessions", async () => {
   server = await start();
-  const boss = server.signIn("boss");
-  const hostUser = server.signIn("host");
-  const sara = server.signIn("sara");
+  const boss = (await server.signIn("boss"));
+  const hostUser = (await server.signIn("host"));
+  const sara = (await server.signIn("sara"));
   await createSession(sara.cookie);
   const code = await createSession(hostUser.cookie);
   const host = server.connect(hostUser.cookie);
@@ -148,8 +148,8 @@ it("deletes an account with its sessions and its words in other sessions", async
 
 it("counts, searches and pages", async () => {
   server = await start();
-  const boss = server.signIn("boss");
-  for (let i = 0; i < 27; i++) server.signIn(`user_${i}`);
+  const boss = (await server.signIn("boss"));
+  for (let i = 0; i < 27; i++) (await server.signIn(`user_${i}`));
   await createSession(boss.cookie);
 
   const { body: stats } = await call(boss.cookie, "GET", "/admin/stats?days=7&utcOffset=180");

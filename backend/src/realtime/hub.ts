@@ -83,9 +83,13 @@ export class SessionHub {
     private readonly translator: Translator,
     private readonly config: Config,
     private readonly log: FastifyBaseLogger
-  ) {
+  ) {}
+
+  async init(): Promise<void> {
     // Sessions left live by a restart end too, unless their host comes back.
-    for (const session of sessions.listLive()) this.scheduleEnd(this.open(session));
+    for (const session of await this.sessions.listLive()) {
+      if (!this.live.has(session.id)) this.scheduleEnd(this.open(session));
+    }
   }
 
   close(): void {
@@ -101,7 +105,7 @@ export class SessionHub {
 
     /** Validates the payload and always answers, with either the result or an error. */
     const on = <T>(event: string, schema: z.ZodType<T>, handler: (payload: T) => unknown) => {
-      socket.on(event, (...args: unknown[]) => {
+      socket.on(event, async (...args: unknown[]) => {
         // The reply callback comes last, and first when there is no payload.
         const reply = args.at(-1);
         const respond = typeof reply === "function" ? reply : () => {};
@@ -118,7 +122,7 @@ export class SessionHub {
         try {
           const parsed = schema.safeParse(payload);
           if (!parsed.success) throw new AppError(400, "invalid", "That request was not valid.");
-          respond({ ok: true, data: handler(parsed.data) ?? null });
+          respond({ ok: true, data: (await handler(parsed.data)) ?? null });
         } catch (error) {
           if (error instanceof AppError) {
             respond({ ok: false, code: error.code, message: error.message });
@@ -144,16 +148,16 @@ export class SessionHub {
 
     on("session:join", schemas.join, (input) => this.join(socket, person, input));
 
-    on("listener:language", schemas.language, (input) => {
+    on("listener:language", schemas.language, async (input) => {
       const { live, entry } = listener();
       const { session } = live;
       const previous = entry.tabs.get(socket.id);
       if (previous) socket.leave(languageRoom(session, previous));
       entry.tabs.set(socket.id, input.language);
       socket.join(languageRoom(session, input.language));
-      this.sessions.recordParticipant(session.id, person, input.language);
+      await this.sessions.recordParticipant(session.id, person, input.language);
       this.announceListeners(live);
-      return { segments: this.segmentsFor(session, input.language) };
+      return { segments: await this.segmentsFor(session, input.language) };
     });
 
     on("listener:hand", schemas.hand, ({ raised }) => {
@@ -222,26 +226,26 @@ export class SessionHub {
       if (entry) this.setHand(live, entry, false);
     });
 
-    on("host:start", schemas.empty, () => {
+    on("host:start", schemas.empty, async () => {
       const live = host();
       if (live.guest) {
         throw new AppError(409, "guest_speaking", `${live.guest.name} has the microphone.`);
       }
       this.claimMic(live.host, socket.id);
       if (live.session.status !== "live") {
-        this.sessions.start(live.session);
+        await this.sessions.start(live.session);
         this.announceState(live);
       }
       return this.describe(live);
     });
 
-    on("host:settings", schemas.settings, ({ spokenLanguage, asrMethod }) => {
+    on("host:settings", schemas.settings, async ({ spokenLanguage, asrMethod }) => {
       const live = host();
       if (spokenLanguage !== live.session.spokenLanguage) {
         live.host.cleaner.reset();
         live.host.language = spokenLanguage;
       }
-      this.sessions.updateSettings(live.session, spokenLanguage, asrMethod);
+      await this.sessions.updateSettings(live.session, spokenLanguage, asrMethod);
       this.announceState(live);
     });
 
@@ -267,9 +271,9 @@ export class SessionHub {
         .volatile.emit("transcript:interim", { text: cleanText(text, speaker.language) });
     });
 
-    on("speech:final", schemas.speech, ({ text }) => {
+    on("speech:final", schemas.speech, async ({ text }) => {
       const { live, speaker } = speaking(true);
-      this.addSpeech(live, speaker, text);
+      await this.addSpeech(live, speaker, text);
     });
 
     socket.on("disconnect", () => this.leave(socket, person));
@@ -298,8 +302,8 @@ export class SessionHub {
   }
 
   /** Ends a session for everyone in it, as if its host had. */
-  endSession(session: Session): void {
-    this.end(this.open(session));
+  async endSession(session: Session): Promise<void> {
+    await this.end(this.open(session));
   }
 
   /** Closes every connection a person has. */
@@ -336,8 +340,8 @@ export class SessionHub {
     return live;
   }
 
-  private join(socket: Socket, person: Person, input: { code: string; language: string }) {
-    const session = this.sessions.findByCode(input.code);
+  private async join(socket: Socket, person: Person, input: { code: string; language: string }) {
+    const session = await this.sessions.findByCode(input.code);
     if (!session) {
       throw new AppError(404, "not_found", "No session has this code. Check it and try again.");
     }
@@ -345,13 +349,13 @@ export class SessionHub {
 
     if (session.status === "ended") {
       // The transcript stays readable, but only for people who were there.
-      if (!isHost && !this.sessions.wasParticipant(session.id, person.id)) {
+      if (!isHost && !(await this.sessions.wasParticipant(session.id, person.id))) {
         throw new AppError(410, "ended", "This session has already ended.");
       }
       return {
         role: isHost ? "owner" : "listener",
         state: this.describeSession(session),
-        segments: this.sessions.recentSegments(session.id, input.language),
+        segments: await this.sessions.recentSegments(session.id, input.language),
       };
     }
 
@@ -375,7 +379,7 @@ export class SessionHub {
       entry.tabs.set(socket.id, input.language);
       if (live.guest?.userId === person.id && live.guestTimer) clearTimeout(live.guestTimer);
       socket.join(languageRoom(session, input.language));
-      this.sessions.recordParticipant(session.id, person, input.language);
+      await this.sessions.recordParticipant(session.id, person, input.language);
       this.announceListeners(live);
     }
 
@@ -383,8 +387,8 @@ export class SessionHub {
       role: isHost ? "owner" : "listener",
       state: this.describe(live),
       segments: isHost
-        ? this.sessions.recentSegments(session.id, session.spokenLanguage)
-        : this.segmentsFor(live.session, input.language),
+        ? await this.sessions.recentSegments(session.id, session.spokenLanguage)
+        : await this.segmentsFor(live.session, input.language),
       listeners: isHost ? this.describeListeners(live) : undefined,
       handRaised: live.listeners.get(person.id)?.handRaised ?? false,
     };
@@ -430,15 +434,15 @@ export class SessionHub {
 
   private scheduleEnd(live: LiveSession): void {
     if (live.endTimer) clearTimeout(live.endTimer);
-    live.endTimer = setTimeout(() => this.end(live), this.config.HOST_GRACE_MINUTES * 60_000);
+    live.endTimer = setTimeout(() => void this.end(live), this.config.HOST_GRACE_MINUTES * 60_000);
     live.endTimer.unref();
   }
 
-  private end(live: LiveSession): void {
+  private async end(live: LiveSession): Promise<void> {
     if (live.endTimer) clearTimeout(live.endTimer);
     if (live.guestTimer) clearTimeout(live.guestTimer);
     live.guest = null;
-    this.sessions.end(live.session);
+    await this.sessions.end(live.session);
     this.announceState(live);
     this.live.delete(live.session.id);
     for (const [id, connection] of this.connections) {
@@ -481,14 +485,14 @@ export class SessionHub {
     speaker.micOn = false;
   }
 
-  private addSpeech(live: LiveSession, speaker: Speaker, raw: string): void {
+  private async addSpeech(live: LiveSession, speaker: Speaker, raw: string): Promise<void> {
     const { session } = live;
     const text = speaker.cleaner.push(raw, speaker.language);
     if (!text) {
       this.io.to(room(session)).emit("transcript:interim", { text: "" });
       return;
     }
-    const segment = this.sessions.addSegment(session.id, speaker, speaker.language, text, raw);
+    const segment = await this.sessions.addSegment(session.id, speaker, speaker.language, text, raw);
     this.io.to(room(session)).emit("transcript:segment", segment);
 
     const context = live.context
@@ -512,7 +516,7 @@ export class SessionHub {
     try {
       const result = await this.translator.translate(segment.text, segment.language, target, context);
       text = result.text;
-      this.sessions.saveTranslation(segment.id, target, text, result.provider);
+      await this.sessions.saveTranslation(segment.id, target, text, result.provider);
     } catch (error) {
       this.log.warn({ segment: segment.id, target, reason: String(error) }, "Caption not translated");
     }
@@ -523,8 +527,8 @@ export class SessionHub {
   }
 
   /** Recent captions for someone who just joined or switched language. */
-  private segmentsFor(session: Session, target: string) {
-    const segments = this.sessions.recentSegments(session.id, target);
+  private async segmentsFor(session: Session, target: string) {
+    const segments = await this.sessions.recentSegments(session.id, target);
     for (const segment of segments.slice(-BACKFILL_SEGMENTS)) {
       if (segment.translation === null) void this.translate(session, segment, target);
     }

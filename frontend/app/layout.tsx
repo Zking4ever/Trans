@@ -3,8 +3,62 @@ import { Analytics } from "@vercel/analytics/next";
 import { DocumentLanguage } from "@/components/DocumentLanguage";
 import "./globals.css";
 
+const siteUrl =
+  process.env.NEXT_PUBLIC_SITE_URL ||
+  (process.env.VERCEL_PROJECT_PRODUCTION_URL
+    ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
+    : process.env.VERCEL_URL
+      ? `https://${process.env.VERCEL_URL}`
+      : "http://localhost:3000");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "Redeemed — Real-Time Speech & Translation",
+  description:
+    "Host or join live speaking sessions with instant speech recognition and multi-language translation right in your browser.",
+  keywords: [
+    "real-time speech translation",
+    "live captions",
+    "speech recognition",
+    "multi-language translation",
+    "Amharic translation",
+    "Afaan Oromo translation",
+    "Redeemed",
+  ],
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    url: "/",
+    siteName: "Redeemed",
+    title: "Redeemed — Real-Time Speech & Translation",
+    description:
+      "Host or join live speaking sessions with instant speech recognition and multi-language translation right in your browser.",
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Redeemed — Real-Time Speech & Translation",
+    description:
+      "Host or join live speaking sessions with instant speech recognition and multi-language translation right in your browser.",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+    },
+  },
+};
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "Redeemed",
+  url: siteUrl,
+  applicationCategory: "CommunicationApplication",
+  operatingSystem: "Web",
   description:
     "Host or join live speaking sessions with instant speech recognition and multi-language translation right in your browser.",
 };
@@ -13,6 +67,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className="h-full antialiased">
       <head>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
+        />
         <link
           href="https://fonts.googleapis.com/css2?family=Red+Hat+Text:wght@500;600&display=swap"
           rel="stylesheet"

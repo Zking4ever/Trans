@@ -92,9 +92,13 @@ it("makes a voice clip and downloads it", async () => {
 
 it("uses Addis AI whenever its key is set, first unless the order says otherwise", () => {
   const ids = (providers: string) =>
-    createProviders(loadConfig({ ADDIS_API_KEY: "sk_test", TRANSLATION_PROVIDERS: providers })).map(
-      (provider) => provider.id
-    );
+    createProviders(
+      loadConfig({
+        DATABASE_URL: ":memory:",
+        ADDIS_API_KEY: "sk_test",
+        TRANSLATION_PROVIDERS: providers,
+      })
+    ).map((provider) => provider.id);
   expect(ids("google,claude,mymemory")).toEqual(["addis", "mymemory"]);
   expect(ids("mymemory,addis")).toEqual(["mymemory", "addis"]);
 });

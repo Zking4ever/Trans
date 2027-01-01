@@ -19,7 +19,8 @@ const schema = z.object({
   HOST: optional,
   /** Address people open in the browser. Used for share links and the Google callback. */
   PUBLIC_URL: z.url().default("http://localhost:3000"),
-  DATABASE_PATH: z.string().default("./data/voxbridge.db"),
+  /** Neon Postgres connection string (or ":memory:" in tests). */
+  DATABASE_URL: z.string().min(1, "DATABASE_URL is required"),
   /** Proxies whose X-Forwarded-For header is trusted. */
   TRUST_PROXY: z.string().default("127.0.0.1,::1").transform(csv),
 

@@ -30,8 +30,8 @@ export function registerSessionRoutes(
   app: FastifyInstance,
   { config, users, sessions, voice }: Dependencies
 ) {
-  const find = (code: string) => {
-    const session = CODE_PATTERN.test(code) ? sessions.findByCode(code) : undefined;
+  const find = async (code: string) => {
+    const session = CODE_PATTERN.test(code) ? await sessions.findByCode(code) : undefined;
     if (!session) {
       throw new AppError(404, "not_found", "No session has this code. Check it and try again.");
     }
@@ -42,17 +42,17 @@ export function registerSessionRoutes(
     "/api/sessions",
     { config: { rateLimit: { max: 20, timeWindow: "1 minute" } } },
     async (request, reply) => {
-      const user = requireUser(request, users);
+      const user = await requireUser(request, users);
       const { spokenLanguage, asrMethod } = createSchema.parse(request.body);
-      const session = sessions.create(user.id, spokenLanguage, asrMethod);
+      const session = await sessions.create(user.id, spokenLanguage, asrMethod);
       reply.code(201);
       return { code: session.code, joinUrl: joinUrl(config, session.code) };
     }
   );
 
   app.get<{ Params: { code: string } }>("/api/sessions/:code", async (request) => {
-    const user = requireUser(request, users);
-    const session = find(request.params.code);
+    const user = await requireUser(request, users);
+    const session = await find(request.params.code);
     return {
       code: session.code,
       joinUrl: joinUrl(config, session.code),
@@ -62,8 +62,8 @@ export function registerSessionRoutes(
   });
 
   app.get<{ Params: { code: string } }>("/api/sessions/:code/qr.svg", async (request, reply) => {
-    requireUser(request, users);
-    const session = find(request.params.code);
+    await requireUser(request, users);
+    const session = await find(request.params.code);
     const svg = await QRCode.toString(joinUrl(config, session.code), { type: "svg", margin: 1 });
     return reply.type("image/svg+xml").send(svg);
   });
@@ -73,16 +73,16 @@ export function registerSessionRoutes(
     "/api/sessions/:code/captions/:segmentId/speech",
     { config: perPerson(60) },
     async (request, reply) => {
-      const person = requirePerson(request, users);
-      const session = find(request.params.code);
-      if (session.ownerId !== person.id && !sessions.wasParticipant(session.id, person.id)) {
+      const person = await requirePerson(request, users);
+      const session = await find(request.params.code);
+      if (session.ownerId !== person.id && !(await sessions.wasParticipant(session.id, person.id))) {
         throw new AppError(403, "not_joined", "Join the session first.");
       }
       const { segmentId, language } = speechSchema.parse({ ...request.params, ...request.query });
       if (!voice.languages.includes(language)) {
         throw new AppError(501, "voice_unavailable", "There is no voice for this language.");
       }
-      const text = sessions.findCaption(session.id, segmentId, language);
+      const text = await sessions.findCaption(session.id, segmentId, language);
       if (!text) throw new AppError(404, "not_found", "This caption does not exist.");
       const audio = await voice.speak(session.id, segmentId, language, text);
       return reply.type("audio/mpeg").send(audio);

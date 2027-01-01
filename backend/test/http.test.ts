@@ -107,7 +107,7 @@ it("signs the phone app in with a code that works once and only for that app", a
 
 it("creates sessions with a share link and QR code", async () => {
   server = await startApp();
-  const { cookie } = server.signIn("host");
+  const { cookie } = (await server.signIn("host"));
   const payload = { spokenLanguage: "am", asrMethod: "webspeech" };
 
   const signedOut = await server.app.inject({ method: "POST", url: "/api/sessions", payload });
@@ -133,7 +133,7 @@ it("creates sessions with a share link and QR code", async () => {
   const info = async (who: string) =>
     (await server.app.inject({ url: `/api/sessions/${code}`, headers: { cookie: who } })).json();
   expect((await info(cookie)).role).toBe("owner");
-  expect((await info(server.signIn("guest").cookie)).role).toBe("listener");
+  expect((await info((await server.signIn("guest")).cookie)).role).toBe("listener");
 
   const qr = await server.app.inject({ url: `/api/sessions/${code}/qr.svg`, headers: { cookie } });
   expect(qr.headers["content-type"]).toContain("image/svg+xml");
@@ -142,7 +142,7 @@ it("creates sessions with a share link and QR code", async () => {
 
 it("saves preferences and rejects unknown languages", async () => {
   server = await startApp();
-  const { cookie } = server.signIn("user");
+  const { cookie } = (await server.signIn("user"));
   const patch = (payload: object) =>
     server.app.inject({ method: "PATCH", url: "/api/me", headers: { cookie }, payload });
   expect((await patch({ listenerLanguage: "sid" })).json().listenerLanguage).toBe("sid");
@@ -158,7 +158,7 @@ it("sends audio to the server recogniser only for languages it has", async () =>
       },
     },
   });
-  const { cookie } = server.signIn("host");
+  const { cookie } = (await server.signIn("host"));
   const send = (language: string, engine = "addis") =>
     server.app.inject({
       method: "POST",

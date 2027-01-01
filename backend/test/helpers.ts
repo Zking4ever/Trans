@@ -6,7 +6,7 @@ import { loadConfig } from "../src/config.js";
 export const ORIGIN = "http://localhost:3000";
 
 export async function startApp(services: Services = {}, env: Record<string, string> = {}) {
-  const config = loadConfig({ NODE_ENV: "test", DATABASE_PATH: ":memory:", ...env });
+  const config = loadConfig({ NODE_ENV: "test", DATABASE_URL: ":memory:", ...env });
   const { app, users } = await buildApp(
     config,
     { google: null, translationProviders: [], serverEngines: {}, ...services },
@@ -18,14 +18,14 @@ export async function startApp(services: Services = {}, env: Record<string, stri
 
   return {
     app,
-    signIn(name: string) {
-      const user = users.upsertFromGoogle({
+    async signIn(name: string) {
+      const user = await users.upsertFromGoogle({
         sub: name,
         name,
         email: `${name}@example.com`,
         picture: null,
       });
-      const { token } = users.createLogin(user.id);
+      const { token } = await users.createLogin(user.id);
       return { id: user.id, token, cookie: `vox_login=${token}` };
     },
     /** Connects like the phone app, which has no cookies. */

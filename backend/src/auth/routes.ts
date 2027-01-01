@@ -65,15 +65,15 @@ const preferencesSchema = z
 const sameText = (a: string, b: string) =>
   a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-export function requireUser(request: FastifyRequest, users: UserStore): User {
-  const user = users.findByToken(loginToken(request));
+export async function requireUser(request: FastifyRequest, users: UserStore): Promise<User> {
+  const user = await users.findByToken(loginToken(request));
   if (!user) throw new AppError(401, "signed_out", "Please sign in to continue.");
   return user;
 }
 
 /** For listening, which needs no account. */
-export function requirePerson(request: FastifyRequest, users: UserStore): Person {
-  return users.findByToken(loginToken(request)) ?? guestOf(request) ?? requireUser(request, users);
+export async function requirePerson(request: FastifyRequest, users: UserStore): Promise<Person> {
+  return (await users.findByToken(loginToken(request))) ?? guestOf(request) ?? requireUser(request, users);
 }
 
 export function registerAuthRoutes(
@@ -150,12 +150,12 @@ export function registerAuthRoutes(
       }
 
       try {
-        const user = users.upsertFromGoogle(await google.exchange({ code, nonce, codeVerifier }));
-        if (users.isBlocked(user.id)) return fail("blocked");
+        const user = await users.upsertFromGoogle(await google.exchange({ code, nonce, codeVerifier }));
+        if (await users.isBlocked(user.id)) return fail("blocked");
         if (appChallenge) {
           return backToApp(reply, { code: appSignIn.createCode(user.id, appChallenge) });
         }
-        const login = users.createLogin(user.id);
+        const login = await users.createLogin(user.id);
         reply.setCookie(LOGIN_COOKIE, login.token, { ...cookie, maxAge: login.maxAgeSeconds });
         return reply.redirect(config.publicOrigin + returnTo);
       } catch (error) {
@@ -170,28 +170,28 @@ export function registerAuthRoutes(
     const { code, verifier } = appTokenSchema.parse(request.body);
     const userId = appSignIn.redeem(code, verifier);
     if (!userId) throw new AppError(401, "sign_in_expired", "That sign-in took too long. Try again.");
-    if (!users.get(userId) || users.isBlocked(userId)) {
+    if (!(await users.get(userId)) || (await users.isBlocked(userId))) {
       throw new AppError(403, "blocked", "This account has been blocked.");
     }
-    return { token: users.createLogin(userId).token };
+    return { token: (await users.createLogin(userId)).token };
   });
 
   app.post("/api/auth/logout", async (request, reply) => {
     const token = loginToken(request);
-    if (token) users.deleteLogin(token);
+    if (token) await users.deleteLogin(token);
     reply.clearCookie(LOGIN_COOKIE, cookie);
     return { ok: true };
   });
 
   app.get("/api/me", async (request) => {
-    const user = requireUser(request, users);
+    const user = await requireUser(request, users);
     // The app asks on every start, which keeps people signed in until they sign out.
     const token = appToken(request);
-    if (token) users.renewLogin(token);
+    if (token) await users.renewLogin(token);
     return user;
   });
 
   app.patch("/api/me", async (request) =>
-    users.updatePreferences(requireUser(request, users), preferencesSchema.parse(request.body))
+    users.updatePreferences(await requireUser(request, users), preferencesSchema.parse(request.body))
   );
 }

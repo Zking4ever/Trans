@@ -42,11 +42,11 @@ export async function buildApp(
   logger: FastifyServerOptions["logger"] = true
 ) {
   const app = Fastify({ logger, trustProxy: config.TRUST_PROXY });
-  const db = openDb(config.DATABASE_PATH);
+  const db = await openDb(config.DATABASE_URL);
   const users = new UserStore(db, config.LOGIN_DAYS);
   const sessions = new SessionStore(db);
   const admin = new AdminStore(db);
-  if (config.ADMIN_EMAIL) admin.addAdmin(config.ADMIN_EMAIL, null);
+  if (config.ADMIN_EMAIL) await admin.addAdmin(config.ADMIN_EMAIL, null);
   const google = services.google === undefined ? createGoogleSignIn(config) : services.google;
   const serverEngines = services.serverEngines ?? createServerEngines(config);
   const voice = new CaptionVoice(
@@ -111,7 +111,7 @@ export async function buildApp(
 
   /** Lets the microphone test show exactly what listeners would get. */
   app.post("/api/speech/clean", async (request) => {
-    requireUser(request, users);
+    await requireUser(request, users);
     const input = cleanSchema.parse(request.body);
     const cleaner = new TranscriptCleaner();
     const parts = input.results.map((result) => cleaner.push(result, input.language, 0));
@@ -125,7 +125,7 @@ export async function buildApp(
     "/api/speech/transcribe",
     { bodyLimit: 5 * 1024 * 1024, config: perPerson(60) },
     async (request) => {
-      requireUser(request, users);
+      await requireUser(request, users);
       const code = language.parse(request.query.language);
       const engine = new Map(Object.entries(serverEngines)).get(request.query.engine ?? "");
       if (!engine?.languages.includes(code)) {
@@ -145,14 +145,15 @@ export async function buildApp(
     allowRequest: (request, allow) => allow(null, !isForeign(request.headers.origin)),
   });
   const hub = new SessionHub(io, sessions, translator, config, app.log);
+  await hub.init();
   registerAdminRoutes(app, { users, sessions, admin, hub, firstAdmin: config.ADMIN_EMAIL });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const cookies = app.parseCookie(socket.handshake.headers.cookie ?? "");
     const appToken: unknown = socket.handshake.auth.token; // The phone app has no cookies.
     const login = typeof appToken === "string" ? appToken : cookies[LOGIN_COOKIE];
     // Only sent by people who are not signed in, so an ended login is still noticed.
-    const person = users.findByToken(login) ?? guestFromKey(socket.handshake.auth.guest);
+    const person = (await users.findByToken(login)) ?? guestFromKey(socket.handshake.auth.guest);
     if (!person) return next(new Error("signed_out"));
     socket.data.person = person;
     next();
@@ -165,7 +166,7 @@ export async function buildApp(
     await io.close();
   });
   app.addHook("onClose", async () => {
-    db.close();
+    await db.close();
   });
 
   return { app, users };

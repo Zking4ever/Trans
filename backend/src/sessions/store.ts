@@ -29,9 +29,9 @@ export interface TranslatedSegment extends Segment {
 }
 
 const SESSION_SELECT = `
-  SELECT s.id, s.code, s.owner_id AS ownerId, u.name AS ownerName, s.status,
-         s.spoken_language AS spokenLanguage, s.asr_method AS asrMethod,
-         s.started_at AS startedAt, s.ended_at AS endedAt
+  SELECT s.id, s.code, s.owner_id AS "ownerId", u.name AS "ownerName", s.status,
+         s.spoken_language AS "spokenLanguage", s.asr_method AS "asrMethod",
+         s.started_at AS "startedAt", s.ended_at AS "endedAt"
   FROM sessions s JOIN users u ON u.id = s.owner_id`;
 
 const CODE_LETTERS = "abcdefghijkmnpqrstuvwxyz"; // No "l" or "o": easy to misread.
@@ -46,131 +46,148 @@ function randomCode(): string {
 export class SessionStore {
   constructor(private readonly db: Db) {}
 
-  create(ownerId: string, spokenLanguage: string, asrMethod: string): Session {
-    const insert = this.db.prepare(
-      `INSERT INTO sessions (id, code, owner_id, spoken_language, asr_method, created_at)
-       VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (code) DO NOTHING`
-    );
+  async create(ownerId: string, spokenLanguage: string, asrMethod: string): Promise<Session> {
+    const sql = `INSERT INTO sessions (id, code, owner_id, spoken_language, asr_method, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (code) DO NOTHING`;
     for (;;) {
       const code = randomCode();
-      const { changes } = insert.run(
-        randomUUID(), code, ownerId, spokenLanguage, asrMethod, Date.now()
-      );
-      if (changes === 1) return this.findByCode(code)!;
+      const { rowCount } = await this.db.query(sql, [
+        randomUUID(),
+        code,
+        ownerId,
+        spokenLanguage,
+        asrMethod,
+        Date.now(),
+      ]);
+      if (rowCount === 1) return (await this.findByCode(code))!;
     }
   }
 
-  findByCode(code: string): Session | undefined {
-    return this.db.prepare(`${SESSION_SELECT} WHERE s.code = ?`).get(code) as Session | undefined;
+  async findByCode(code: string): Promise<Session | undefined> {
+    const { rows } = await this.db.query<Session>(`${SESSION_SELECT} WHERE s.code = $1`, [code]);
+    return rows[0];
   }
 
-  listLive(): Session[] {
-    return this.db.prepare(`${SESSION_SELECT} WHERE s.status = 'live'`).all() as Session[];
+  async listLive(): Promise<Session[]> {
+    const { rows } = await this.db.query<Session>(`${SESSION_SELECT} WHERE s.status = 'live'`);
+    return rows;
   }
 
-  start(session: Session): void {
+  async start(session: Session): Promise<void> {
     session.startedAt ??= Date.now();
     session.status = "live";
-    this.db
-      .prepare("UPDATE sessions SET status = 'live', started_at = ? WHERE id = ?")
-      .run(session.startedAt, session.id);
+    await this.db.query("UPDATE sessions SET status = 'live', started_at = $1 WHERE id = $2", [
+      session.startedAt,
+      session.id,
+    ]);
   }
 
-  end(session: Session): void {
+  async end(session: Session): Promise<void> {
     session.endedAt = Date.now();
     session.status = "ended";
-    this.db
-      .prepare("UPDATE sessions SET status = 'ended', ended_at = ? WHERE id = ?")
-      .run(session.endedAt, session.id);
+    await this.db.query("UPDATE sessions SET status = 'ended', ended_at = $1 WHERE id = $2", [
+      session.endedAt,
+      session.id,
+    ]);
   }
 
-  updateSettings(session: Session, spokenLanguage: string, asrMethod: string): void {
+  async updateSettings(session: Session, spokenLanguage: string, asrMethod: string): Promise<void> {
     session.spokenLanguage = spokenLanguage;
     session.asrMethod = asrMethod;
-    this.db
-      .prepare("UPDATE sessions SET spoken_language = ?, asr_method = ? WHERE id = ?")
-      .run(spokenLanguage, asrMethod, session.id);
+    await this.db.query("UPDATE sessions SET spoken_language = $1, asr_method = $2 WHERE id = $3", [
+      spokenLanguage,
+      asrMethod,
+      session.id,
+    ]);
   }
 
-  recordParticipant(sessionId: string, person: Person, language: string): void {
+  async recordParticipant(sessionId: string, person: Person, language: string): Promise<void> {
     const now = Date.now();
     const [table, column] = person.isGuest
       ? ["guest_participants", "guest_id"]
       : ["participants", "user_id"];
-    this.db
-      .prepare(
-        `INSERT INTO ${table} (session_id, ${column}, language, joined_at, last_seen_at)
-         VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (session_id, ${column}) DO UPDATE SET
-           language = excluded.language, last_seen_at = excluded.last_seen_at`
-      )
-      .run(sessionId, person.id, language, now, now);
-  }
-
-  wasParticipant(sessionId: string, personId: string): boolean {
-    return Boolean(
-      this.db
-        .prepare(
-          `SELECT 1 FROM participants WHERE session_id = @sessionId AND user_id = @personId
-           UNION ALL
-           SELECT 1 FROM guest_participants WHERE session_id = @sessionId AND guest_id = @personId`
-        )
-        .get({ sessionId, personId })
+    await this.db.query(
+      `INSERT INTO ${table} (session_id, ${column}, language, joined_at, last_seen_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (session_id, ${column}) DO UPDATE SET
+         language = excluded.language, last_seen_at = excluded.last_seen_at`,
+      [sessionId, person.id, language, now, now]
     );
   }
 
-  addSegment(
+  async wasParticipant(sessionId: string, personId: string): Promise<boolean> {
+    const { rows } = await this.db.query(
+      `SELECT 1 FROM participants WHERE session_id = $1 AND user_id = $2
+       UNION ALL
+       SELECT 1 FROM guest_participants WHERE session_id = $1 AND guest_id = $2`,
+      [sessionId, personId]
+    );
+    return rows.length > 0;
+  }
+
+  async addSegment(
     sessionId: string,
     speaker: { userId: string; name: string },
     language: string,
     text: string,
     rawText: string
-  ): Segment {
+  ): Promise<Segment> {
     const createdAt = Date.now();
-    const { lastInsertRowid } = this.db
-      .prepare(
-        `INSERT INTO segments (session_id, speaker_id, language, text, raw_text, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`
-      )
-      .run(sessionId, speaker.userId, language, text, rawText, createdAt);
-    return { id: Number(lastInsertRowid), speaker: speaker.name, language, text, createdAt };
+    const { rows } = await this.db.query<{ id: number }>(
+      `INSERT INTO segments (session_id, speaker_id, language, text, raw_text, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING id`,
+      [sessionId, speaker.userId, language, text, rawText, createdAt]
+    );
+    return { id: Number(rows[0]!.id), speaker: speaker.name, language, text, createdAt };
   }
 
   /** The latest segments, oldest first, with their translation into `language` if there is one. */
-  recentSegments(sessionId: string, language: string, limit = 50): TranslatedSegment[] {
-    const rows = this.db
-      .prepare(
-        `SELECT g.id, u.name AS speaker, g.language, g.text, g.created_at AS createdAt,
-                t.text AS translation
-         FROM segments g
-         JOIN sessions s ON s.id = g.session_id
-         JOIN users u ON u.id = COALESCE(g.speaker_id, s.owner_id)
-         LEFT JOIN translations t ON t.segment_id = g.id AND t.language = ?
-         WHERE g.session_id = ? ORDER BY g.id DESC LIMIT ?`
-      )
-      .all(language, sessionId, limit) as TranslatedSegment[];
+  async recentSegments(
+    sessionId: string,
+    language: string,
+    limit = 50
+  ): Promise<TranslatedSegment[]> {
+    const { rows } = await this.db.query<TranslatedSegment>(
+      `SELECT g.id, u.name AS speaker, g.language, g.text, g.created_at AS "createdAt",
+              t.text AS translation
+       FROM segments g
+       JOIN sessions s ON s.id = g.session_id
+       JOIN users u ON u.id = COALESCE(g.speaker_id, s.owner_id)
+       LEFT JOIN translations t ON t.segment_id = g.id AND t.language = $1
+       WHERE g.session_id = $2 ORDER BY g.id DESC LIMIT $3`,
+      [language, sessionId, limit]
+    );
     return rows.reverse();
   }
 
   /** A caption's text in `language`, whether spoken in it or translated into it. */
-  findCaption(sessionId: string, segmentId: number, language: string): string | undefined {
-    return this.db
-      .prepare(
-        `SELECT CASE WHEN g.language = @language THEN g.text ELSE t.text END
-         FROM segments g
-         LEFT JOIN translations t ON t.segment_id = g.id AND t.language = @language
-         WHERE g.id = @segmentId AND g.session_id = @sessionId`
-      )
-      .pluck()
-      .get({ sessionId, segmentId, language }) as string | undefined;
+  async findCaption(
+    sessionId: string,
+    segmentId: number,
+    language: string
+  ): Promise<string | undefined> {
+    const { rows } = await this.db.query<{ text: string | null }>(
+      `SELECT CASE WHEN g.language = $1 THEN g.text ELSE t.text END AS text
+       FROM segments g
+       LEFT JOIN translations t ON t.segment_id = g.id AND t.language = $1
+       WHERE g.id = $2 AND g.session_id = $3`,
+      [language, segmentId, sessionId]
+    );
+    return rows[0]?.text ?? undefined;
   }
 
-  saveTranslation(segmentId: number, language: string, text: string, provider: string): void {
-    this.db
-      .prepare(
-        `INSERT OR REPLACE INTO translations (segment_id, language, text, provider, created_at)
-         VALUES (?, ?, ?, ?, ?)`
-      )
-      .run(segmentId, language, text, provider, Date.now());
+  async saveTranslation(
+    segmentId: number,
+    language: string,
+    text: string,
+    provider: string
+  ): Promise<void> {
+    await this.db.query(
+      `INSERT INTO translations (segment_id, language, text, provider, created_at)
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (segment_id, language) DO UPDATE SET
+         text = excluded.text, provider = excluded.provider, created_at = excluded.created_at`,
+      [segmentId, language, text, provider, Date.now()]
+    );
   }
 }

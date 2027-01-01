@@ -22,15 +22,14 @@ export interface GoogleProfile {
 export type Preferences = Pick<User, "spokenLanguage" | "listenerLanguage" | "asrMethod">;
 
 const USER_COLUMNS = `
-  u.id, u.email, u.name, u.avatar_url AS avatarUrl,
-  u.spoken_language AS spokenLanguage,
-  u.listener_language AS listenerLanguage,
-  u.asr_method AS asrMethod,
-  EXISTS (SELECT 1 FROM admins a WHERE a.email = LOWER(u.email)) AS isAdmin`;
+  u.id, u.email, u.name, u.avatar_url AS "avatarUrl",
+  u.spoken_language AS "spokenLanguage",
+  u.listener_language AS "listenerLanguage",
+  u.asr_method AS "asrMethod",
+  (a.email IS NOT NULL) AS "isAdmin"`;
 
-/** SQLite has no booleans. */
-const toUser = (row: unknown) =>
-  row ? { ...(row as User), isAdmin: Boolean((row as User).isAdmin) } : undefined;
+const toUser = (row: User | undefined) =>
+  row ? { ...row, isAdmin: Boolean(row.isAdmin) } : undefined;
 
 /** Only hashes are stored, so a leaked database does not leak usable logins. */
 const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
@@ -42,77 +41,80 @@ export class UserStore {
   ) {}
 
   /** Creates the user on first sign-in and refreshes their Google details after that. */
-  upsertFromGoogle(profile: GoogleProfile): User {
+  async upsertFromGoogle(profile: GoogleProfile): Promise<User> {
     const now = Date.now();
-    const row = this.db
-      .prepare(
-        `INSERT INTO users (id, google_sub, email, name, avatar_url, created_at, last_login_at)
-         VALUES (@id, @sub, @email, @name, @picture, @now, @now)
-         ON CONFLICT (google_sub) DO UPDATE SET
-           email = excluded.email, name = excluded.name,
-           avatar_url = excluded.avatar_url, last_login_at = excluded.last_login_at
-         RETURNING id`
-      )
-      .get({ id: randomUUID(), now, ...profile }) as { id: string };
-    return this.get(row.id)!;
+    const { rows } = await this.db.query<{ id: string }>(
+      `INSERT INTO users (id, google_sub, email, name, avatar_url, created_at, last_login_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       ON CONFLICT (google_sub) DO UPDATE SET
+         email = excluded.email, name = excluded.name,
+         avatar_url = excluded.avatar_url, last_login_at = excluded.last_login_at
+       RETURNING id`,
+      [randomUUID(), profile.sub, profile.email, profile.name, profile.picture, now, now]
+    );
+    return (await this.get(rows[0]!.id))!;
   }
 
-  get(id: string): User | undefined {
-    return toUser(this.db.prepare(`SELECT ${USER_COLUMNS} FROM users u WHERE u.id = ?`).get(id));
+  async get(id: string): Promise<User | undefined> {
+    const { rows } = await this.db.query<User>(
+      `SELECT ${USER_COLUMNS} FROM users u LEFT JOIN admins a ON a.email = LOWER(u.email) WHERE u.id = $1`,
+      [id]
+    );
+    return toUser(rows[0]);
   }
 
-  isBlocked(id: string): boolean {
-    return this.db.prepare("SELECT blocked_at FROM users WHERE id = ?").pluck().get(id) != null;
+  async isBlocked(id: string): Promise<boolean> {
+    const { rows } = await this.db.query<{ blocked_at: number | null }>(
+      "SELECT blocked_at FROM users WHERE id = $1",
+      [id]
+    );
+    return rows[0]?.blocked_at != null;
   }
 
-  updatePreferences(user: User, patch: Partial<Preferences>): User {
+  async updatePreferences(user: User, patch: Partial<Preferences>): Promise<User> {
     const next = { ...user, ...patch };
-    this.db
-      .prepare(
-        `UPDATE users SET spoken_language = @spokenLanguage,
-           listener_language = @listenerLanguage, asr_method = @asrMethod
-         WHERE id = @id`
-      )
-      .run({
-        id: next.id,
-        spokenLanguage: next.spokenLanguage,
-        listenerLanguage: next.listenerLanguage,
-        asrMethod: next.asrMethod,
-      });
+    await this.db.query(
+      `UPDATE users SET spoken_language = $1,
+         listener_language = $2, asr_method = $3
+       WHERE id = $4`,
+      [next.spokenLanguage, next.listenerLanguage, next.asrMethod, next.id]
+    );
     return next;
   }
 
-  createLogin(userId: string): { token: string; maxAgeSeconds: number } {
+  async createLogin(userId: string): Promise<{ token: string; maxAgeSeconds: number }> {
     const token = randomBytes(32).toString("base64url");
     const now = Date.now();
     const maxAgeSeconds = Math.round(this.loginDays * 86_400);
-    this.db.prepare("DELETE FROM logins WHERE expires_at < ?").run(now);
-    this.db
-      .prepare("INSERT INTO logins (token_hash, user_id, created_at, expires_at) VALUES (?, ?, ?, ?)")
-      .run(hashToken(token), userId, now, now + maxAgeSeconds * 1000);
+    await this.db.query("DELETE FROM logins WHERE expires_at < $1", [now]);
+    await this.db.query(
+      "INSERT INTO logins (token_hash, user_id, created_at, expires_at) VALUES ($1, $2, $3, $4)",
+      [hashToken(token), userId, now, now + maxAgeSeconds * 1000]
+    );
     return { token, maxAgeSeconds };
   }
 
-  findByToken(token: string | undefined): User | undefined {
+  async findByToken(token: string | undefined): Promise<User | undefined> {
     if (!token) return undefined;
-    return toUser(
-      this.db
-        .prepare(
-          `SELECT ${USER_COLUMNS} FROM logins l JOIN users u ON u.id = l.user_id
-           WHERE l.token_hash = ? AND l.expires_at > ?`
-        )
-        .get(hashToken(token), Date.now())
+    const { rows } = await this.db.query<User>(
+      `SELECT ${USER_COLUMNS} FROM logins l
+       JOIN users u ON u.id = l.user_id
+       LEFT JOIN admins a ON a.email = LOWER(u.email)
+       WHERE l.token_hash = $1 AND l.expires_at > $2`,
+      [hashToken(token), Date.now()]
     );
+    return toUser(rows[0]);
   }
 
   /** Starts the login's time limit again. */
-  renewLogin(token: string): void {
-    this.db
-      .prepare("UPDATE logins SET expires_at = ? WHERE token_hash = ?")
-      .run(Date.now() + this.loginDays * 86_400_000, hashToken(token));
+  async renewLogin(token: string): Promise<void> {
+    await this.db.query("UPDATE logins SET expires_at = $1 WHERE token_hash = $2", [
+      Date.now() + this.loginDays * 86_400_000,
+      hashToken(token),
+    ]);
   }
 
-  deleteLogin(token: string): void {
-    this.db.prepare("DELETE FROM logins WHERE token_hash = ?").run(hashToken(token));
+  async deleteLogin(token: string): Promise<void> {
+    await this.db.query("DELETE FROM logins WHERE token_hash = $1", [hashToken(token)]);
   }
 }

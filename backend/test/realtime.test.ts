@@ -26,11 +26,11 @@ async function createSession(cookie: string, spokenLanguage = "en"): Promise<str
 
 it("streams cleaned speech to each listener in their own language", async () => {
   server = await startApp({ translationProviders: [fake("broken", true), fake("backup")] });
-  const hostUser = server.signIn("host");
+  const hostUser = (await server.signIn("host"));
   const code = await createSession(hostUser.cookie);
   const host = server.connect(hostUser.cookie);
-  const amharic = server.connect(server.signIn("sara").cookie);
-  const oromo = server.connect(server.signIn("tola").cookie);
+  const amharic = server.connect((await server.signIn("sara")).cookie);
+  const oromo = server.connect((await server.signIn("tola")).cookie);
 
   await host.emitWithAck("session:join", { code, language: "en" });
   const joined = await amharic.emitWithAck("session:join", { code, language: "am" });
@@ -59,10 +59,10 @@ it("streams cleaned speech to each listener in their own language", async () => 
 
 it("tells listeners when a translation fails", async () => {
   server = await startApp({ translationProviders: [fake("broken", true)] });
-  const { cookie } = server.signIn("host");
+  const { cookie } = (await server.signIn("host"));
   const code = await createSession(cookie);
   const host = server.connect(cookie);
-  const guest = server.connect(server.signIn("guest").cookie);
+  const guest = server.connect((await server.signIn("guest")).cookie);
   await host.emitWithAck("session:join", { code, language: "en" });
   await guest.emitWithAck("session:join", { code, language: "am" });
   await host.emitWithAck("host:start");
@@ -73,8 +73,8 @@ it("tells listeners when a translation fails", async () => {
 
 it("lets listeners raise a hand but not control the session", async () => {
   server = await startApp();
-  const hostUser = server.signIn("host");
-  const guestUser = server.signIn("guest");
+  const hostUser = (await server.signIn("host"));
+  const guestUser = (await server.signIn("guest"));
   const code = await createSession(hostUser.cookie);
   const host = server.connect(hostUser.cookie);
   const guest = server.connect(guestUser.cookie);
@@ -95,7 +95,7 @@ it("lets listeners raise a hand but not control the session", async () => {
 
 it("keeps one active microphone per session", async () => {
   server = await startApp();
-  const { cookie } = server.signIn("host");
+  const { cookie } = (await server.signIn("host"));
   const code = await createSession(cookie);
   const first = server.connect(cookie);
   const second = server.connect(cookie);
@@ -110,8 +110,8 @@ it("keeps one active microphone per session", async () => {
 
 it("keeps the transcript after the end for those who were there only", async () => {
   server = await startApp();
-  const { cookie } = server.signIn("host");
-  const guestCookie = server.signIn("guest").cookie;
+  const { cookie } = (await server.signIn("host"));
+  const guestCookie = (await server.signIn("guest")).cookie;
   const code = await createSession(cookie);
   const host = server.connect(cookie);
   const guest = server.connect(guestCookie);
@@ -125,16 +125,16 @@ it("keeps the transcript after the end for those who were there only", async () 
 
   const again = await guest.emitWithAck("session:join", { code, language: "en" });
   expect(again.data.segments.map((s: { text: string }) => s.text)).toEqual(["Goodbye"]);
-  const stranger = server.connect(server.signIn("stranger").cookie);
+  const stranger = server.connect((await server.signIn("stranger")).cookie);
   expect((await stranger.emitWithAck("session:join", { code, language: "en" })).code).toBe("ended");
 });
 
 it("ends a session whose host never comes back", async () => {
   server = await startApp({}, { HOST_GRACE_MINUTES: "0.002" });
-  const { cookie } = server.signIn("host");
+  const { cookie } = (await server.signIn("host"));
   const code = await createSession(cookie);
   const host = server.connect(cookie);
-  const guest = server.connect(server.signIn("guest").cookie);
+  const guest = server.connect((await server.signIn("guest")).cookie);
   await host.emitWithAck("session:join", { code, language: "en" });
   await guest.emitWithAck("session:join", { code, language: "am" });
   await host.emitWithAck("host:start");
@@ -147,7 +147,7 @@ it("refuses connections that are signed out or from another website", async () =
   server = await startApp();
   const signedOut = next<Error>(server.connect("vox_login=nope"), "connect_error");
   expect((await signedOut).message).toBe("signed_out");
-  const { cookie } = server.signIn("user");
+  const { cookie } = (await server.signIn("user"));
   await next(server.connect(cookie, "https://evil.test"), "connect_error");
 });
 
@@ -165,8 +165,8 @@ it("voices a caption once for everyone in the session, and for nobody else", asy
       },
     },
   });
-  const hostUser = server.signIn("host");
-  const guests = [server.signIn("sara"), server.signIn("tola")];
+  const hostUser = (await server.signIn("host"));
+  const guests = [(await server.signIn("sara")), (await server.signIn("tola"))];
   const code = await createSession(hostUser.cookie);
   const host = server.connect(hostUser.cookie);
   await host.emitWithAck("session:join", { code, language: "en" });
@@ -195,7 +195,7 @@ it("voices a caption once for everyone in the session, and for nobody else", asy
   }
   expect(spoken).toEqual(["am [am] Hello"]);
 
-  expect((await listen(server.signIn("stranger").cookie)).statusCode).toBe(403);
+  expect((await listen((await server.signIn("stranger")).cookie)).statusCode).toBe(403);
   expect((await listen(guests[0]!.cookie, "om")).statusCode).toBe(501);
   expect((await listen(guests[0]!.cookie, "am", 9999)).statusCode).toBe(404);
   expect((await listen(guests[0]!.cookie, "am", -1)).statusCode).toBe(400);
@@ -209,7 +209,7 @@ interface State {
 
 async function startWithGuests() {
   server = await startApp({ translationProviders: [fake("only")] });
-  const users = { host: server.signIn("host"), sara: server.signIn("sara"), tola: server.signIn("tola") };
+  const users = { host: (await server.signIn("host")), sara: (await server.signIn("sara")), tola: (await server.signIn("tola")) };
   const code = await createSession(users.host.cookie);
   const host = server.connect(users.host.cookie);
   const sara = server.connect(users.sara.cookie);
@@ -283,7 +283,7 @@ it("lets guests listen without an account, but not speak or host", async () => {
     translationProviders: [fake("backup")],
     voice: { languages: ["am"], speak: async () => Buffer.from("clip") },
   });
-  const hostUser = server.signIn("host");
+  const hostUser = (await server.signIn("host"));
   const code = await createSession(hostUser.cookie);
   const host = server.connect(hostUser.cookie);
   await host.emitWithAck("session:join", { code, language: "en" });
